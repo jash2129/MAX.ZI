@@ -21,6 +21,9 @@ import {
   isNativeEnabled,
   isNativePushback,
   saysYesTo,
+  ASKS_PRICE,
+  disclosureLine,
+  primeNativePrompt,
   nativePromptProblems,
   neutralLine,
   parseNativeReply,
@@ -447,5 +450,45 @@ describe("confirmation rule, round 2 (test calls 2026-11-25)", () => {
     expect(d.metrics?.mode).toBe("neutral");
     expect(d.textToSpeak).toBe("Before I write anything up, is three dollars and twenty-five cents a day okay with you?");
     expect(getOrCreateCallState(sid).finalize_confirmed).toBeFalsy();
+  });
+});
+
+describe("test calls 2026-11-29: lowest, dodging, price questions, warm-up", () => {
+  it("'the lowest' is the floor only", () => {
+    const c = ctx({ lowestOffered: 4, pushback: true });
+    expect(guardNativeText("The lowest step I can offer is four dollars a day.", ctx({ lowestOffered: 4 }), true).reason).toMatch(/the lowest step is three dollars a day/);
+    expect(guardNativeText("The lowest I can offer is three dollars and fifty cents a day.", c, true).reason).toMatch(/lowest/);
+    expect(guardNativeText("I can do three dollars and fifty cents a day.", c, true).ok).toBe(true);
+    expect(guardNativeText("Three dollars a day is the lowest I can go.", ctx({ lowestOffered: 3.25, pushback: true }), true).ok).toBe(true);
+  });
+
+  it("never puts off the customer's question", () => {
+    expect(guardNativeText("Before I get to that, what's your understanding of the warranty?", ctx(), true).reason).toMatch(/put off/);
+    expect(guardNativeText("Great question, I’ll get to that in a moment.", ctx(), true).reason).toMatch(/put off/);
+  });
+
+  it("a price question gets the price (unless it's pushback)", () => {
+    expect(guardNativeText("The factory warranty covers defects only.", ctx({ customerAsksPrice: true, corpus: "factory warranty covers defects only" }), true).reason).toMatch(/asked for the price/);
+    expect(guardNativeText("It's four dollars a day for the whole package.", ctx({ customerAsksPrice: true }), true).ok).toBe(true);
+    expect(ASKS_PRICE.test("How much is all of that?")).toBe(true);
+  });
+
+  it("the warm-up sends the instructions once, with no reply to speak; no key = nothing sent", async () => {
+    aiReplies({ say: "x" });
+    expect(await primeNativePrompt("SYSTEM PROMPT", fetchMock as unknown as typeof fetch)).toBe(true);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.max_tokens).toBe(1);
+    expect(body.messages[0]).toEqual({ role: "system", content: "SYSTEM PROMPT" });
+    delete process.env.OPENAI_API_KEY;
+    expect(await primeNativePrompt("x", fetchMock as unknown as typeof fetch)).toBe(false);
+  });
+});
+
+describe("the disclosure as Max adds it himself", () => {
+  it("no double lead-in with TXM's 2026-11-25 wording; the old wording keeps its lead-in", () => {
+    const txm = "Before we begin, this conversation is being recorded, both audio and video. I also need to go over everything with you before you sign anything, so you know exactly what you're agreeing to.";
+    expect(disclosureLine(txm)).toBe(`${txm} Is that okay with you?`);
+    expect(disclosureLine("This transaction is recorded audio and video.")).toBe("Before we go any further, I want to let you know: This transaction is recorded audio and video. Is that okay with you?");
+    expect(disclosureLine("Before we begin, this is recorded. Is that okay?")).toBe("Before we begin, this is recorded. Is that okay?");
   });
 });

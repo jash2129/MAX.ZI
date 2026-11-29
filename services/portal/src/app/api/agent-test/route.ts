@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 
-import { agentTestTurn } from "@/server/agent-test";
+import { agentTestTurn, primeAgentTest } from "@/server/agent-test";
 import { portalDb } from "@/server/db";
 import { PortalError, useTestLink } from "@/server/portal";
 import { currentPerson } from "@/server/session";
@@ -59,6 +59,8 @@ export async function POST(request: Request) {
   }
   try {
     const r = await agentTestTurn(db, who, version, { state: typeof body.state === "string" ? body.state : undefined, message, kind });
+    // Starting a call: while the tester answers the greeting, the AI provider reads Max's instructions once
+    if (message === undefined) after(() => primeAgentTest(db, who, version, kind).catch(() => undefined));
     return NextResponse.json(r, { headers: noStore });
   } catch (err) {
     let text = err instanceof PortalError ? err.message : "The test turn failed. Try again.";

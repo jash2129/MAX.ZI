@@ -294,6 +294,8 @@ export interface NativeGuardContext {
   earlierMax: string[];
   /** guardrail switches (default on) */
   ladderOn?: boolean;
+  /** the customer asked what it costs (not as pushback): the reply must say the price */
+  customerAsksPrice?: boolean;
   /** a daily price Max offered that the customer has not said yes to: no confirming the sale at it */
   unconfirmedPrice?: number | null;
   disclosureOn?: boolean;
@@ -336,6 +338,21 @@ export function guardNativeText(t: string, ctx: NativeGuardContext, whole: boole
   // A paraphrased disclosure would be said twice once code adds the real one
   if (ctx.disclosureOn !== false && !ctx.disclosureGiven && !saysDisclosureVerbatim(t, ctx.disclosure) && /\brecord(ed|ing)?\b/i.test(t)) {
     return fail("the recording disclosure must be word for word");
+  }
+  // Never put off the customer's question (test calls 2026-11-29: "What does the maintenance part
+  // include?" got "Before I get to that, ...")
+  if (whole && DEFERS.test(flatQuotes(t))) return fail("put off the customer's question: answer it in this reply");
+  // A price question gets the price (test calls 2026-11-29: "How much is all of that?" got the factory warranty)
+  if (whole && ctx.customerAsksPrice && ctx.ladderOn !== false && disclosedNow && !g.prices.length) {
+    return fail("they asked for the price: say it in this reply");
+  }
+  // "The lowest" is the floor only (test calls 2026-11-29: "The lowest step I can offer is four dollars a day")
+  if (ctx.ladderOn !== false && g.prices.length && ctx.ladder.length) {
+    const floor = floorOf(ctx.ladder);
+    const sayingFloor = g.prices.some((p) => Math.abs(p - floor) < 0.001);
+    if (!sayingFloor && LOWEST.test(flatQuotes(t))) {
+      return fail(`called ${spokenPrice(Math.min(...g.prices))} a day the lowest, but the lowest step is ${spokenPrice(floor)} a day: say "I can do" instead`);
+    }
   }
   // A price the customer hasn't said yes to is never confirmed (test calls 2026-11-25: the customer
   // agreed to $3, Max could only offer $3.25, the customer gave their address, and Max confirmed $3.25)
@@ -406,6 +423,14 @@ const CONFIRMING =
 /** "You'll get … for three twenty-five a day." said as a done deal (not as a question) */
 const RECAP = /\b(you'?re getting|you'?ll be getting|you'?ll get|that includes|which includes)\b/i;
 
+const flatQuotes = (t: string) => t.replace(/[‘’]/g, "'");
+/** Putting the customer's question off until later */
+const DEFERS = /\b(before i get to that|i'?ll get to that|we'?ll get to (that|it|the price)|get to that in a (moment|minute|bit|second)|come back to that|circle back)\b/i;
+/** Calling a price the lowest or final */
+const LOWEST = /\b(lowest|rock[- ]bottom|absolute floor|best i can (do|offer)|can'?t go (any )?lower|as low as i can go|final (price|offer))\b/i;
+/** The customer asks what it costs */
+export const ASKS_PRICE = /\b(how much|price|pricing|cost|costs|what does it run|what'?s it run|what'?s the damage)\b/i;
+
 const AFFIRM = /\b(yes|yeah|yep|yup|sure|ok|okay|deal|sounds good|that works|works for me|let'?s do it|let'?s go|i'?ll take it|go ahead|agreed|i agree|perfect|great|fine)\b/i;
 
 /**
@@ -430,8 +455,19 @@ export const NEUTRAL_LINES = [
   "Got it. Tell me what's on your mind and we'll go from there.",
 ] as const;
 
+/**
+ * The disclosure as Max adds it himself (a fallback, or after a reply that skipped it): with a lead-in,
+ * unless the approved wording already has one ("Before we begin, ..." would read "Before we go any
+ * further, I want to let you know: Before we begin, ..."), and the okay question unless it ends with one.
+ */
+export function disclosureLine(disclosure: string): string {
+  const d = disclosure.trim();
+  const lead = /^before\b/i.test(d) ? d : `Before we go any further, I want to let you know: ${d}`;
+  return /\?\s*$/.test(d) ? lead : `${lead} Is that okay with you?`;
+}
+
 export function neutralLine(ctx: { disclosureGiven: boolean; disclosure: string; earlierMax: string[]; askPrice?: number | null }): { text: string; isDisclosure: boolean } {
-  if (!ctx.disclosureGiven) return { text: `Before we go any further, I want to let you know: ${ctx.disclosure} Is that okay with you?`, isDisclosure: true };
+  if (!ctx.disclosureGiven) return { text: disclosureLine(ctx.disclosure), isDisclosure: true };
   // The AI kept confirming a price the customer hasn't agreed to: ask the actual question
   if (ctx.askPrice !== null && ctx.askPrice !== undefined) return { text: `Before I write anything up, is ${spokenPrice(ctx.askPrice)} a day okay with you?`, isDisclosure: false };
   // The least used this call (a neutral line said again and again is a loop)
@@ -467,6 +503,31 @@ export type NativeTurnOutcome =
   | { ok: false; reason: string; attempts: number; ms: number; early?: string };
 
 /** One reply from the AI, guarded; one retry with the reason. Streams the first sentences to `onEarly`. */
+/**
+ * Warms the AI provider's prompt cache with this call's instructions while the customer answers the
+ * greeting, so the first real reply doesn't pay for reading the whole prompt (test calls 2026-11-29:
+ * the first reply took about 4 s, later ones 1.2-2.5 s). One tiny request; any failure is ignored.
+ */
+export async function primeNativePrompt(system: string, fetchImpl: typeof fetch = fetch, timeoutMs = 4000): Promise<boolean> {
+  const target = llmTarget(process.env.NATIVE_AI_MODEL);
+  if (!target) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(target.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${target.apiKey}` },
+      body: JSON.stringify({ model: target.model, max_tokens: 1, temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: "(the call is starting)" }] }),
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function runNativeTurn(
   args: { system: string; history: ChatMessage[]; customer: string; guard: NativeGuardContext; where?: string },
   onEarly?: (text: string) => void,

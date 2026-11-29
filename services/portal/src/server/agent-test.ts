@@ -10,7 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { activeStates, getOrCreateCallState, greetingOf, processControllerTurn, resetCallState, type CallState } from "../../../../tavus-avatar/src/lib/beat-controller";
+import { activeStates, getOrCreateCallState, greetingOf, primeNativeFor, processControllerTurn, resetCallState, type CallState } from "../../../../tavus-avatar/src/lib/beat-controller";
 import { llmTarget } from "../../../../tavus-avatar/src/lib/llm-stream";
 import type { Db } from "../../../control-plane/src/db";
 import { PortalError, agentTestConfig, type Kind } from "./portal";
@@ -50,6 +50,12 @@ const pack = (s: CallState) => {
 };
 
 /** Starts a test call (message undefined) or runs one customer turn of it */
+/** Warms the AI provider's prompt cache for a test call (run after the greeting is sent) */
+export async function primeAgentTest(db: Db, userId: string, versionId: string, kind: Kind = "script"): Promise<void> {
+  const { testDealership: _d, ...config } = await agentTestConfig(db, userId, versionId, kind);
+  await primeNativeFor(config);
+}
+
 export async function agentTestTurn(db: Db, userId: string, versionId: string, input: { state?: string; message?: string; kind?: Kind }): Promise<AgentTestReply> {
   const { testDealership: dealership, ...config } = await agentTestConfig(db, userId, versionId, input.kind ?? "script");
   const id = `agent-test-${randomUUID()}`;

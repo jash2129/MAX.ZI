@@ -26,6 +26,9 @@ import {
   isNativeEnabled,
   isNativePushback,
   saysYesTo,
+  ASKS_PRICE,
+  primeNativePrompt,
+  disclosureLine,
   agentSettings,
   agentText,
   buildNativeSystemPrompt,
@@ -3096,6 +3099,13 @@ async function processFreeTurn(
 const NATIVE_PRICE_MARK = 22;
 const NATIVE_ACCEPTED_MARK = 23;
 
+/** Warms the provider's prompt cache for a native call (portal test start, the call app's warmup) */
+export async function primeNativeFor(dealConfig: DealConfig): Promise<boolean> {
+  if (engineOf(dealConfig) !== "native") return false;
+  const system = withCallContent(contentFor(dealConfig, RECAP_BEATS), () => buildNativeSystemPrompt(nativeData(dealConfig), dealConfig.native_prompt));
+  return primeNativePrompt(system);
+}
+
 function nativeData(dealConfig: DealConfig) {
   const agent = agentSettings(dealConfig.agent);
   const disclosure = currentContent().builtIn ? FREE_DISCLOSURE : callDisclosure();
@@ -3226,6 +3236,7 @@ async function processNativeTurn(
         earlierMax,
         ladderOn: data.priceLadder,
         unconfirmedPrice: unconfirmed,
+        customerAsksPrice: !pushback && !refused && ASKS_PRICE.test(customerTranscript),
         disclosureOn: data.disclosureOn,
       },
       where: nativeStateNote({
@@ -3263,7 +3274,7 @@ async function processNativeTurn(
   if (!disclosureGiven) {
     if (saysDisclosureVerbatim(say, data.disclosure)) state.free_disclosure_given = true;
     else if ((state.native_replies ?? 0) >= 1 && !reply.endCall) {
-      say = `${say} Before we go any further, I want to let you know: ${data.disclosure} Is that okay with you?`;
+      say = `${say} ${disclosureLine(data.disclosure)}`;
       state.free_disclosure_given = true;
     }
     if (state.free_disclosure_given) {
