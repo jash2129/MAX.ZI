@@ -22,7 +22,7 @@ import {
   type ChatMessage,
 } from "./free-ai";
 import { factoryWarranty } from "./factory-warranty";
-import { turnScreenCalls } from "./customer-screen";
+import { checkedScreenPicks, turnScreenCalls } from "./customer-screen";
 import {
   isNativeEnabled,
   isNativePushback,
@@ -3285,7 +3285,10 @@ async function processNativeTurn(
   }
 
   // The customer's screen: the panels Max's words call for (customer-screen.ts), then the price
-  const toolCalls: ControllerDecision["toolCalls"] = turnScreenCalls(customerTranscript, say);
+  // The AI's own pick (checked: it must fit what's being said) stays on screen; keywords are the backup
+  const toolCalls: ControllerDecision["toolCalls"] = turnScreenCalls(customerTranscript, say, reply.show);
+  const dropped = checkedScreenPicks(reply.show, customerTranscript, say).rejected;
+  if (reply.show?.length) console.log(JSON.stringify({ event: "screen_pick", sessionId, picked: reply.show, dropped }));
   // A new price waits for a yes; a yes to the waiting price clears it
   if (unconfirmed === null && pendingBefore !== null) state.native_offer_pending = null;
   if (prices.length && data.priceLadder && !reply.endCall) {

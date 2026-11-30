@@ -235,10 +235,73 @@ export function screenCallsForRequest(customer: string): ScreenCall[] {
   return hits.sort((a, b) => a.at - b.at).flatMap((h) => h.calls);
 }
 
-/** The panels of a turn: what the customer asked to see, then what Max's words call for, each once */
-export function turnScreenCalls(customer: string, say: string): ScreenCall[] {
+// -----------------------------------------------------------------------------------------------
+// The AI's own pick (the "show" field of its reply), checked by code
+// -----------------------------------------------------------------------------------------------
+/** The panels the AI may ask for, by id: what each shows, and the topic it must be about */
+export const SCREEN_PANELS: Record<string, { call: ScreenCall; what: string; topic: RegExp }> = {
+  warranty: {
+    call: { name: "show_content", args: { item: "warranty_terms" } },
+    what: "the factory warranty (what the manufacturer covers: defects only)",
+    topic: /\b(warrant(y|ies)|manufacturer|factory|defects?|powertrain|mis-?(designed|built|installed))\b/i,
+  },
+  costs: {
+    call: { name: "show_content", args: { item: "cost_breakdown" } },
+    what: "what repairs cost (engine, transmission, A/C, electronics, labor) and wear and tear",
+    topic: /\b(costs?|repairs?|labor|breaks?( down)?|breakdowns?|wear and tear|expens\w*|out of (your |my )?pocket|engine|transmission|parts)\b/i,
+  },
+  bumper_to_bumper: {
+    call: { name: "show_pricing", args: { product: "vsc" } },
+    what: "the bumper-to-bumper warranty card",
+    topic: /\b(bumper|blanket|mechanical|electronic|electronics|engine|transmission|wrap)\b/i,
+  },
+  tire_wheel: {
+    call: { name: "show_pricing", args: { product: "tire_wheel" } },
+    what: "the tire and wheel card",
+    topic: /\b(tires?|wheels?|rims?|road hazards?|potholes?|curb|flats?|blowouts?)\b/i,
+  },
+  maintenance: {
+    call: { name: "show_pricing", args: { product: "maintenance" } },
+    what: "the maintenance package card",
+    topic: /\b(maintenance|oil|filters?|rotations?|service)\b/i,
+  },
+  gap: {
+    call: { name: "show_pricing", args: { product: "gap" } },
+    what: "the GAP card",
+    topic: /\b(gap|totaled|stolen|loan balance|still owe)\b/i,
+  },
+};
+export const SCREEN_PANEL_IDS = Object.keys(SCREEN_PANELS);
+
+/**
+ * The AI's picks that fit the turn: the panel's topic is in what Max says or what the customer said.
+ * A pick that fits neither is dropped (the screen never jumps to something nobody is talking about).
+ */
+export function checkedScreenPicks(picks: string[] | undefined, customer: string, say: string): { accepted: ScreenCall[]; rejected: string[] } {
+  const accepted: ScreenCall[] = [];
+  const rejected: string[] = [];
+  for (const id of picks ?? []) {
+    const p = SCREEN_PANELS[id];
+    if (!p) {
+      rejected.push(id);
+      continue;
+    }
+    if (p.topic.test(say) || p.topic.test(customer)) accepted.push(p.call);
+    else rejected.push(id);
+  }
+  return { accepted, rejected };
+}
+
+/**
+ * The panels of a turn, each once: what the customer asked to see, what Max's words call for, and the
+ * AI's own checked pick LAST, so the panel it chose is the one that stays on the screen.
+ */
+export function turnScreenCalls(customer: string, say: string, picks?: string[]): ScreenCall[] {
   const seen = new Set<string>();
-  return [...screenCallsForRequest(customer), ...screenCallsFor(say)].filter((c) => {
+  const chosen = checkedScreenPicks(picks, customer, say).accepted;
+  const chosenKeys = new Set(chosen.map((c) => JSON.stringify(c)));
+  const rest = [...screenCallsForRequest(customer), ...screenCallsFor(say)].filter((c) => !chosenKeys.has(JSON.stringify(c)));
+  return [...rest, ...chosen].filter((c) => {
     const k = JSON.stringify(c);
     if (seen.has(k)) return false;
     seen.add(k);
@@ -247,5 +310,6 @@ export function turnScreenCalls(customer: string, say: string): ScreenCall[] {
 }
 
 /** Said to the AI once per call (in the call data): what the customer sees, so Max can point to it */
-export const SCREEN_NOTE =
-  "The customer's screen: the customer sees a screen beside you. When you talk about the factory warranty, repair costs, a coverage or the price, the matching panel appears on it by itself, and the deal summary appears when they say yes. When they ask to see something (\"can you show me...\"), it is already on their screen: say so (\"it's on your screen now\") and walk them through it in that same reply, before any other question. Never say you can't show them something.";
+export const SCREEN_NOTE = `The customer's screen: the customer sees a screen beside you. You choose what it shows: in the "show" field of your reply, name the panel that fits what you're saying now (or [] to leave it as it is). The panels:
+${SCREEN_PANEL_IDS.map((id) => `- ${id}: ${SCREEN_PANELS[id].what}`).join("\n")}
+The price panel appears by itself when you say the price, and the deal summary when they say yes. When they ask to see something ("can you show me..."), put it on the screen, say so ("it's on your screen now") and walk them through it in that same reply, before any other question. Never say you can't show them something.`;

@@ -198,7 +198,7 @@ export function nativeDataBlock(d: NativeData): string {
 }
 
 export const NATIVE_REPLY_FORMAT = `Reply with ONLY JSON:
-{"say": "<what Max says now>", "outcome": "open" | "accepted" | "declined", "end_call": false}
+{"say": "<what Max says now>", "show": [] or ["<screen panel id>"], "outcome": "open" | "accepted" | "declined", "end_call": false}
 "outcome" is "accepted" only once the customer has clearly said yes to your offer, "declined" once they have finally turned it down, else "open".`;
 
 /**
@@ -261,16 +261,19 @@ export interface NativeReply {
   say: string;
   outcome: NativeOutcomeTag;
   endCall: boolean;
+  /** the screen panels the AI chose (ids from SCREEN_PANELS; code checks them) */
+  show?: string[];
 }
 
 export function parseNativeReply(raw: string): NativeReply | null {
   const json = raw.match(/\{[\s\S]*\}/)?.[0];
   if (json) {
     try {
-      const p = JSON.parse(json) as { say?: unknown; outcome?: unknown; end_call?: unknown };
+      const p = JSON.parse(json) as { say?: unknown; outcome?: unknown; end_call?: unknown; show?: unknown };
       if (typeof p.say !== "string" || !p.say.trim()) return null;
       const outcome: NativeOutcomeTag = p.outcome === "accepted" || p.outcome === "declined" ? p.outcome : "open";
-      return { say: p.say.trim().replace(/\s+/g, " "), outcome, endCall: p.end_call === true };
+      const show = (Array.isArray(p.show) ? p.show : typeof p.show === "string" ? [p.show] : []).filter((x): x is string => typeof x === "string" && x.length < 40 && !/^(none|null|nothing)$/i.test(x.trim())).slice(0, 3);
+      return { say: p.say.trim().replace(/\s+/g, " "), outcome, endCall: p.end_call === true, ...(show.length ? { show } : {}) };
     } catch {
       return null;
     }

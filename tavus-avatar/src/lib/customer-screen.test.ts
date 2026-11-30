@@ -93,3 +93,39 @@ describe("a request to see something opens its panel right away", () => {
     expect(turnScreenCalls("Can I see the tire part?", "The tire and wheel cover handles potholes.")).toEqual([{ name: "show_pricing", args: { product: "tire_wheel" } }]);
   });
 });
+
+describe("the AI picks the panel, code checks it", () => {
+  it("parses the show field (array or string), keeps only short strings", async () => {
+    const { parseNativeReply } = await import("./native-engine");
+    expect(parseNativeReply('{"say":"Look at the tires.","show":["tire_wheel"]}')?.show).toEqual(["tire_wheel"]);
+    expect(parseNativeReply('{"say":"Look at the tires.","show":"tire_wheel"}')?.show).toEqual(["tire_wheel"]);
+    expect(parseNativeReply('{"say":"Hi there.","show":[]}')?.show).toBeUndefined();
+    expect(parseNativeReply('{"say":"Hi there.","show":[1,null]}')?.show).toBeUndefined();
+    expect(parseNativeReply('{"say":"Hi there.","show":["none"]}')?.show).toBeUndefined();
+  });
+
+  it("accepts a pick on topic, drops one nobody is talking about or that doesn't exist", async () => {
+    const { checkedScreenPicks } = await import("./customer-screen");
+    const r = checkedScreenPicks(["tire_wheel", "gap", "slides"], "what about potholes?", "Tires and wheels are covered for five years.");
+    expect(r.accepted).toEqual([{ name: "show_pricing", args: { product: "tire_wheel" } }]);
+    expect(r.rejected).toEqual(["gap", "slides"]);
+    // the customer's words count too
+    expect(checkedScreenPicks(["gap"], "what if it gets totaled?", "Good question.").accepted).toHaveLength(1);
+  });
+
+  it("the AI's accepted pick goes last, so it stays on screen; keywords stay as backup", async () => {
+    const { turnScreenCalls } = await import("./customer-screen");
+    const say = "The factory warranty only covers defects, and tires and wheels aren't part of it.";
+    const calls = turnScreenCalls("ok", say, ["tire_wheel"]);
+    expect(calls.at(-1)).toEqual({ name: "show_pricing", args: { product: "tire_wheel" } });
+    expect(calls).toContainEqual({ name: "show_content", args: { item: "warranty_terms" } });
+    expect(new Set(calls.map((c) => JSON.stringify(c))).size).toBe(calls.length);
+    // a rejected pick changes nothing
+    expect(turnScreenCalls("ok", say, ["gap"])).toEqual(turnScreenCalls("ok", say));
+  });
+
+  it("the AI is told the panel ids", () => {
+    for (const id of ["warranty", "costs", "bumper_to_bumper", "tire_wheel", "maintenance", "gap"]) expect(SCREEN_NOTE).toContain(`- ${id}:`);
+    expect(SCREEN_NOTE).toContain('"show"');
+  });
+});
