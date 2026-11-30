@@ -25,6 +25,7 @@
  * Pure apart from the fetch: the caller (processNativeTurn in beat-controller.ts) owns the call state.
  */
 import { addedRisk, numberTokens } from "./ai-speech";
+import { SCREEN_NOTE, normalizeScreen, screenProblems, type ScreenOverrides } from "./customer-screen";
 import { guardFreeText, lowestAllowedPrice, numberWithUnit, type ChatMessage, type GuardContext, type GuardResult } from "./free-ai";
 import { llmTarget, partialJsonString, streamChat, takeLeadSentences } from "./llm-stream";
 import { DEFAULT_LADDER, floorOf, spokenDailyRates, spokenPrice } from "./price-ladder";
@@ -91,6 +92,8 @@ export interface AgentConfig {
     /** the script's beats 2-21 as talking points (default on) */
     script_talking_points?: boolean;
   };
+  /** the customer's screen: the dealership's wording for the cards and panels (customer-screen.ts) */
+  screen?: ScreenOverrides;
 }
 
 export const AGENT_LIMITS = { greeting: 300, context: 50_000, docs: 30, docTitle: 120, docText: 100_000, docsTotal: 300_000 } as const;
@@ -111,6 +114,8 @@ export function normalizeAgent(raw: unknown): AgentConfig {
   const guardrails: NonNullable<AgentConfig["guardrails"]> = {};
   for (const k of ["price_ladder", "disclosure", "script_talking_points"] as const) if (typeof g[k] === "boolean") guardrails[k] = g[k] as boolean;
   if (Object.keys(guardrails).length) out.guardrails = guardrails;
+  const screen = normalizeScreen(a.screen);
+  if (Object.keys(screen).length) out.screen = screen;
   return out;
 }
 
@@ -147,6 +152,7 @@ export function agentProblems(raw: unknown): string[] {
     if (!d.text) problems.push(`"${name}" is empty`);
     else if (d.text.length > AGENT_LIMITS.docText) problems.push(`"${name}" is longer than ${AGENT_LIMITS.docText.toLocaleString("en-US")} characters`);
   });
+  problems.push(...screenProblems(a.screen).map((p) => `customer's screen: ${p}`));
   const total = docs.reduce((n, d) => n + d.text.length, 0);
   if (total > AGENT_LIMITS.docsTotal) problems.push(`the documents add up to more than ${AGENT_LIMITS.docsTotal.toLocaleString("en-US")} characters`);
   return problems;
@@ -187,6 +193,7 @@ export function nativeDataBlock(d: NativeData): string {
   if (d.talkingPoints.length) parts.push(`Talking points (approved material; use what fits this customer, in any order, in your own words):\n${d.talkingPoints.map((t) => `- ${t}`).join("\n")}`);
   for (const doc of d.docs ?? []) parts.push(`Document: ${doc.title}\n${doc.text}`);
   parts.push(`Facts (the only other facts you may use):\n${d.facts}`);
+  parts.push(SCREEN_NOTE);
   return parts.join("\n\n");
 }
 

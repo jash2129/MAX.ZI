@@ -12,7 +12,7 @@ function PricingLadderContent() {
 
   const coveredItems = [
     {
-      title: "7-Year / 100,000-Mile Bumper-to-Bumper Warranty",
+      title: "10-Year / 100,000-Mile Bumper-to-Bumper Warranty",
       icon: "🛡️",
       detail: "True blanket cover warranty covering engine, transmission, AC, electronics, parts, and labor with $0 deductible.",
       color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
@@ -24,7 +24,7 @@ function PricingLadderContent() {
       color: "border-amber-500/30 bg-amber-500/10 text-amber-300",
     },
     {
-      title: "4-Year Maintenance Package",
+      title: "5-Year Maintenance Package",
       icon: "⚡",
       detail: "Full synthetic oil changes, filter replacements, and tire rotations. The only thing you worry about is gas!",
       color: "border-sky-500/30 bg-sky-500/10 text-sky-300",

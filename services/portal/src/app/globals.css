@@ -222,3 +222,25 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .avatar-box { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #0f1115; }
 .avatar-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: #d8dbe2; font-size: 14px; }
+
+/* ---------------- the customer's screen (screen share) ---------------- */
+.cs { border-radius: 12px; overflow: hidden; background: #0f1320; color: #e8ebf3; min-height: 230px; display: flex; flex-direction: column; }
+.cs-top { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 12px; color: #a8b0c4; border-bottom: 1px solid #222a3d; }
+.cs-live { color: #7fe3a8; font-weight: 600; }
+.cs-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: #a8b0c4; font-size: 13px; }
+.cs-empty strong { color: #e8ebf3; font-size: 16px; }
+.cs-panel { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cs-panel h4 { margin: 0; font-family: var(--heading); font-size: 16px; color: #fff; }
+.cs-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cs-items li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #182034; font-size: 13px; }
+.cs-items b { color: #fff; white-space: nowrap; }
+.cs-note { margin: 0; font-size: 12px; color: #c9cfdc; }
+.cs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.cs-card { border: 1px solid #222a3d; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; opacity: .45; transition: opacity .3s, border-color .3s; font-size: 12px; }
+.cs-card.on { opacity: 1; }
+.cs-card.active { border-color: #7aa2ff; box-shadow: 0 0 0 1px #7aa2ff inset; }
+.cs-card b { font-size: 13px; color: #fff; }
+.cs-card ul { margin: 4px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; color: #c9cfdc; }
+.cs-sub { color: #a8b0c4; font-size: 12px; }
+.cs-rate { display: flex; flex-direction: column; align-items: center; padding: 10px; border-radius: 10px; background: #13301f; color: #bdf0cf; font-size: 13px; }
+.cs-rate b { font-family: var(--heading); font-size: 24px; color: #fff; }

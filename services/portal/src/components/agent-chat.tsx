@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { endOfTurnWaitMs } from "../../../../tavus-avatar/src/lib/turn-taking";
+import type { CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
+import { CustomerScreenView, EMPTY_SCREEN, applyScreenCalls, type ScreenState } from "./customer-screen";
 
 type Line = { who: "max" | "customer"; text: string; mode?: string; reason?: string; retried?: string; ms?: number };
 type Tracked = { disclosureGiven: boolean; lowestOffered: number | null; outcome: "open" | "accepted" | "declined" };
@@ -46,6 +48,9 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
   const [voice, setVoice] = useState(false);
   const [heard, setHeard] = useState("");
   const [voiceSupported, setVoiceSupported] = useState(true);
+  // The customer's screen (screen share): its wording from the call's start, the panels Max's replies open
+  const [screen, setScreen] = useState<{ content: CustomerScreen; vehicle?: string } | null>(null);
+  const [screenState, setScreenState] = useState<ScreenState>(EMPTY_SCREEN);
   // Video: the HeyGen avatar says Max's lines (the same avatar as the call app)
   const [video, setVideo] = useState(false);
   const [avatarState, setAvatarState] = useState<"off" | "connecting" | "on">("off");
@@ -94,6 +99,8 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
       stateRef.current = r.state;
       setState(r.state);
       setTracked(r.tracked);
+      if (r.screen) setScreen({ content: r.screen, vehicle: r.vehicle });
+      if (r.panels?.length) setScreenState((s) => applyScreenCalls(s, r.panels));
       endedRef.current = Boolean(r.ended);
       setEnded(Boolean(r.ended));
       return { reply: r.reply, ended: Boolean(r.ended) };
@@ -348,6 +355,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
     if (videoRef.current && !(await connectAvatar())) return;
     setLines([]);
     stateRef.current = null;
+    setScreenState(EMPTY_SCREEN);
     setState(null);
     setTracked(null);
     endedRef.current = false;
@@ -429,6 +437,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
         {!voiceSupported && " Voice needs Chrome or Edge."}
       </p>
       )}
+      {screen && <CustomerScreenView screen={screen.content} state={screenState} vehicle={screen.vehicle} />}
       <div className="chat-log" ref={logRef} aria-live="polite">
         {!lines.length && phase === "idle" && <p className="muted">Start a test call to hear Max&apos;s greeting.</p>}
         {lines.map((l, i) => (

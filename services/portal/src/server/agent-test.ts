@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 
 import { activeStates, getOrCreateCallState, greetingOf, primeNativeFor, processControllerTurn, resetCallState, type CallState } from "../../../../tavus-avatar/src/lib/beat-controller";
 import { llmTarget } from "../../../../tavus-avatar/src/lib/llm-stream";
+import { screenFor, type CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
 import type { Db } from "../../../control-plane/src/db";
 import { PortalError, agentTestConfig, type Kind } from "./portal";
 
@@ -30,6 +31,11 @@ export interface AgentTestReply {
   /** the AI's first reply was stopped by a check (why), and the retry passed */
   retried?: string;
   ms?: number;
+  /** the customer's screen (sent when the call starts): its wording, and the vehicle it names */
+  screen?: CustomerScreen;
+  vehicle?: string;
+  /** the panels this reply opens on the customer's screen (the call app's tool names) */
+  panels?: Array<{ name: string; args: Record<string, unknown> }>;
   /** the dealership this test runs for (the version's own) */
   dealership: string;
   /** what the app tracked after this turn */
@@ -64,7 +70,9 @@ export async function agentTestTurn(db: Db, userId: string, versionId: string, i
       const st = getOrCreateCallState(id, config);
       const greeting = greetingOf(config);
       st.last_spoken_text = greeting;
-      return { reply: greeting, state: pack(st), ended: false, mode: "greeting", dealership, tracked: tracked(st) };
+      const vehicle = [config.vehicle_year, config.vehicle_make, config.vehicle_model].filter(Boolean).join(" ");
+      const screen = screenFor((config.agent as { screen?: unknown } | undefined)?.screen, config.vehicle_make);
+      return { reply: greeting, state: pack(st), ended: false, mode: "greeting", dealership, screen, vehicle, tracked: tracked(st) };
     }
     const message = input.message.trim().slice(0, MAX_MESSAGE_CHARS);
     if (!message) throw new PortalError("Type what the customer says.");
@@ -83,6 +91,7 @@ export async function agentTestTurn(db: Db, userId: string, versionId: string, i
     const d = await processControllerTurn(id, message, config);
     return {
       reply: d.textToSpeak,
+      panels: d.toolCalls,
       state: pack(d.state),
       ended: Boolean(d.isScriptComplete),
       mode: d.metrics?.mode ?? "native",

@@ -22,6 +22,7 @@ import {
   type ChatMessage,
 } from "./free-ai";
 import { factoryWarranty } from "./factory-warranty";
+import { turnScreenCalls } from "./customer-screen";
 import {
   isNativeEnabled,
   isNativePushback,
@@ -3283,7 +3284,8 @@ async function processNativeTurn(
     }
   }
 
-  const toolCalls: ControllerDecision["toolCalls"] = [];
+  // The customer's screen: the panels Max's words call for (customer-screen.ts), then the price
+  const toolCalls: ControllerDecision["toolCalls"] = turnScreenCalls(customerTranscript, say);
   // A new price waits for a yes; a yes to the waiting price clears it
   if (unconfirmed === null && pendingBefore !== null) state.native_offer_pending = null;
   if (prices.length && data.priceLadder && !reply.endCall) {
@@ -3298,6 +3300,7 @@ async function processNativeTurn(
   const priceOffered = !data.priceLadder || (state.free_lowest_offer !== null && state.free_lowest_offer !== undefined);
   const tag = settleOutcome(reply, { refused, priceOffered, unconfirmed: unconfirmed !== null });
   if (tag === "accepted" && !state.package_declined) {
+    if (!state.finalize_confirmed) toolCalls.push({ name: "show_content", args: { item: "deal_summary" } });
     state.finalize_confirmed = true;
     state.current_beat = Math.max(state.current_beat, NATIVE_ACCEPTED_MARK);
   }

@@ -195,3 +195,24 @@ describe("client test links (no account)", () => {
     expect(await useTestLink(db, "not-a-token", "open")).toHaveProperty("refused");
   });
 });
+
+describe("the customer's screen in the test panel", () => {
+  it("a test call starts with the screen's wording; a reply returns the panels it opens", async () => {
+    const live = (await listVersions(db, U.mgr, "demo-mazda", "script")).find((v) => v.status === "live")!.id;
+    const start = await agentTestTurn(db, U.mgr, live, {});
+    expect(start.screen!.cards.map((c) => c.key)).toEqual(["vsc", "tire_wheel", "maintenance", "gap"]);
+    expect(start.vehicle).toMatch(/Mazda/);
+    aiSays({ say: "The maintenance package covers your oil changes and tire rotations.", outcome: "open" });
+    const r = await agentTestTurn(db, U.mgr, live, { state: start.state, message: "What's in the maintenance part?" });
+    expect(r.panels).toContainEqual({ name: "show_pricing", args: { product: "maintenance" } });
+  });
+
+  it("a blanket claim on the screen is refused when saved", async () => {
+    const d = await createDraft(db, U.mgr, "demo-mazda", "script");
+    await expect(
+      saveAgentDraft(db, U.mgr, d, { native_prompt: "", agent: { screen: { cards: [{ key: "vsc", title: "Your car is 100% protected", subtitle: "", bullets: [] }] } } as any })
+    ).rejects.toThrow(/blanket claim/);
+    await deleteDraft(db, U.mgr, "script", d);
+  });
+});
+

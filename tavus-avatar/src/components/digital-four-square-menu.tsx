@@ -2,12 +2,15 @@
 
 import React, { useMemo } from "react";
 import type { CanvasElementSkeleton } from "@/lib/canvas-elements";
+import { DEFAULT_SCREEN, type ScreenCard } from "@/lib/customer-screen";
 
 export type DigitalFourSquareMenuProps = {
   elements?: CanvasElementSkeleton[];
   shownProducts?: string[];
   activeProduct?: string | null;
   dailyRate?: number | string | null;
+  /** the dealership's card wording (the portal's "Customer's screen"); default DEFAULT_SCREEN */
+  cards?: ScreenCard[];
 };
 
 type ProductConfig = {
@@ -27,8 +30,8 @@ type ProductConfig = {
 const PRODUCTS: ProductConfig[] = [
   {
     key: "vsc",
-    categoryTag: "7-Year Bumper to Bumper",
-    title: "7-Year / 100,000-Mile Bumper-to-Bumper Warranty",
+    categoryTag: "10-Year Bumper to Bumper",
+    title: "10-Year / 100,000-Mile Bumper-to-Bumper Warranty",
     subtitle: "True Blanket Cover Warranty — $0 Deductible",
     badge: "$0 ZERO DEDUCTIBLE",
     badgeColor: "emerald",
@@ -39,7 +42,7 @@ const PRODUCTS: ProductConfig[] = [
       "Engine ($7,000) & Transmission ($6,000) replacement",
       "Air Conditioning & Cooling climate systems ($4,000)",
       "Dashboard touchscreens, sensors & high-tech electronics ($6,500–$8,500)",
-      "100% Certified Master Technician labor ($130–$160/hr)",
+      "Certified technician labor, zero deductible",
     ],
     quoteNote: "Covers 95% of breakdowns caused by Texas climate & driving wear",
   },
@@ -63,13 +66,13 @@ const PRODUCTS: ProductConfig[] = [
   },
   {
     key: "maintenance",
-    categoryTag: "4-Year Maintenance",
-    title: "4-Year Maintenance Package",
+    categoryTag: "5-Year Maintenance",
+    title: "5-Year Maintenance Package",
     subtitle: "Full Synthetic Oil Changes, Filters & Rotations",
     badge: "FACTORY CARE COVERED",
     badgeColor: "sky",
     icon: "⚡",
-    statHighlight: "100% Scheduled Care",
+    statHighlight: "Scheduled Care",
     statLabel: "Say goodbye to service desk invoices",
     bullets: [
       "Full synthetic oil changes ($125/service included)",
@@ -84,7 +87,7 @@ const PRODUCTS: ProductConfig[] = [
     categoryTag: "GAP Coverage",
     title: "GAP Coverage",
     subtitle: "Covers Gap Between Insurance Payout & Loan Balance",
-    badge: "100% LOAN DEFICIT COVER",
+    badge: "LOAN GAP COVER",
     badgeColor: "purple",
     icon: "⚖️",
     statHighlight: "Zero Loan Deficit",
@@ -104,7 +107,18 @@ export function DigitalFourSquareMenu({
   shownProducts,
   activeProduct,
   dailyRate,
+  cards,
 }: DigitalFourSquareMenuProps) {
+  // The wording comes from the customer's screen (customer-screen.ts): the dealership's, else the
+  // approved defaults. The GAP card shows only once Max has explained GAP.
+  const products = useMemo(() => {
+    const source = cards?.length ? cards : DEFAULT_SCREEN.cards;
+    const shown = new Set(shownProducts ?? []);
+    return PRODUCTS.filter((p) => p.key !== "gap" || shown.has("gap")).map((p) => {
+      const c = source.find((x) => x.key === p.key);
+      return c ? { ...p, categoryTag: c.title.split(" / ")[0].replace(/ (Warranty|Cover|Coverage|Package)$/i, ""), title: c.title, subtitle: c.subtitle, bullets: c.bullets } : p;
+    });
+  }, [cards, shownProducts]);
   // Infer shown products either from explicit prop or by scanning skeleton elements
   const activeShownKeys = useMemo(() => {
     if (shownProducts && shownProducts.length > 0) {
@@ -174,7 +188,7 @@ export function DigitalFourSquareMenu({
 
       {/* 2x2 Product Grid */}
       <div className="relative z-10 grid flex-1 grid-cols-1 gap-3.5 sm:grid-cols-2 md:gap-4 my-auto">
-        {PRODUCTS.map((prod) => {
+        {products.map((prod) => {
           const isShown = activeShownKeys.has(prod.key) || activeShownKeys.size === 0;
           // If none are specifically shown yet (initial grid outline), cards show in sleek standby state
           const isInitiallyEmptyGrid = activeShownKeys.size === 0;
@@ -299,7 +313,7 @@ export function DigitalFourSquareMenu({
                 <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5">
                   <strong className="text-amber-200">Starbucks Value Comparison:</strong> A daily Starbucks coffee is{" "}
                   <span className="line-through text-slate-400">$8.60</span>. For{" "}
-                  <span className="font-bold text-emerald-300">less than half a cup of coffee</span>, your entire Mazda CX-5 is 100% protected.
+                  <span className="font-bold text-emerald-300">less than half a cup of coffee</span> a day for all of this coverage.
                 </p>
               </div>
             </div>

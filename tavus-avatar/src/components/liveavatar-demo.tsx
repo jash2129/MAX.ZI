@@ -25,6 +25,7 @@ import {
 } from "@/lib/turn-taking";
 import { checkEcho, EchoTimeline, UtteranceClock, ECHO_NOTICE_AFTER, type EchoVerdict } from "@/lib/echo-guard";
 import { chooseSttEngine, DeepgramRecognizer, type RecognizerLike } from "@/lib/deepgram-stt";
+import type { ScreenCard } from "@/lib/customer-screen";
 
 // Barge-in rules live in turn-taking.ts (unit-tested); re-exported for existing callers
 export { shouldCutMaxOff } from "@/lib/turn-taking";
@@ -222,6 +223,8 @@ export function LiveAvatarDemo() {
   const [shownProducts, setShownProducts] = useState<string[]>([]);
   const [activeProduct, setActiveProduct] = useState<string | null>(null);
   const [dailyRate, setDailyRate] = useState<number | string | null>(4.0);
+  // The dealership's screen wording (the portal's "Customer's screen"), sent with the chat route's warmup
+  const [screenCards, setScreenCards] = useState<ScreenCard[] | undefined>(undefined);
   const [currentBeat, setCurrentBeat] = useState<{ id: number; label: string }>({
     id: 0,
     label: "Tech Check & Greeting",
@@ -1508,6 +1511,7 @@ export function LiveAvatarDemo() {
         .then((r) => r.json())
         .then((w) => {
           if (typeof w?.greeting === "string" && w.greeting.trim()) approvedGreeting = w.greeting.trim();
+          if (Array.isArray(w?.screen?.cards)) setScreenCards(w.screen.cards);
           logTurnEvent({ ts: new Date().toISOString(), event: "chat_route_warmed", routeMs: w?.routeMs });
         })
         .catch(() => {});
@@ -2313,6 +2317,7 @@ export function LiveAvatarDemo() {
                       shownProducts={shownProducts}
                       activeProduct={activeProduct}
                       dailyRate={dailyRate}
+                      cards={screenCards}
                     />
                   )}
                   {activeOverlay === "pricing_ladder" && <PricingLadderPage />}

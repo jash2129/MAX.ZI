@@ -406,6 +406,7 @@ export async function diffAgainstLive(db: Db, userId: string, kind: Kind, versio
     cmp("Agent context", la.context ?? "(none)", va.context ?? "(none)");
     cmp("Agent greeting", la.greeting ?? "(the built-in greeting)", va.greeting ?? "(the built-in greeting)");
     cmp("Agent guardrails", la.guardrails ?? "(all on)", va.guardrails ?? "(all on)");
+    cmp("Customer's screen", la.screen ?? "(the default screen)", va.screen ?? "(the default screen)");
     const docs = (a: AgentConfig) => new Map((a.docs ?? []).map((d) => [d.title, d.text]));
     const [ld, vd] = [docs(la), docs(va)];
     for (const t of new Set([...ld.keys(), ...vd.keys()])) cmp(`Document "${t}"`, ld.get(t) ?? "(none)", vd.get(t) ?? "(none)");

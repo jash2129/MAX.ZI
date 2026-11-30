@@ -210,6 +210,31 @@ export async function saveDraftAction(form: FormData) {
 const TEXT_FILE = /\.(txt|md|markdown|csv|json|tsv|html?)$/i;
 const MAX_FILE_BYTES = 1_000_000;
 
+/** The Agent studio's "Customer's screen" fields as the agent's screen settings */
+function screenFromForm(form: FormData) {
+  if (!form.has("screen_card_vsc_title")) return undefined;
+  const rows = (k: string) =>
+    String(form.get(k) ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => {
+        const [label, ...rest] = l.split("|");
+        return { label: label.trim(), value: rest.join("|").trim() };
+      });
+  const panel = (k: "warranty" | "costs") => ({ title: str(form, `screen_${k}_title`), items: rows(`screen_${k}_items`), note: str(form, `screen_${k}_note`) });
+  return {
+    cards: (["vsc", "tire_wheel", "maintenance", "gap"] as const).map((key) => ({
+      key,
+      title: str(form, `screen_card_${key}_title`),
+      subtitle: str(form, `screen_card_${key}_subtitle`),
+      bullets: String(form.get(`screen_card_${key}_bullets`) ?? "").split(/\r?\n/).map((b) => b.trim()).filter(Boolean),
+    })),
+    warranty: panel("warranty"),
+    costs: panel("costs"),
+  };
+}
+
 /** Max's prompt and the agent settings of a script draft: context, greeting, documents, guardrails */
 export async function saveAgentAction(form: FormData) {
   const p = await requirePerson();
@@ -249,6 +274,7 @@ export async function saveAgentAction(form: FormData) {
             disclosure: form.get("guard_disclosure") === "on",
             script_talking_points: form.get("guard_script_talking_points") === "on",
           },
+          screen: screenFromForm(form),
         },
       },
       str(form, "notes") || undefined

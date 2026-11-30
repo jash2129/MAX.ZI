@@ -35,9 +35,9 @@ const REPAIR_ITEMS = [
   },
   {
     part: "Certified Technician Labor",
-    cost: "$130 – $160 / hr",
+    cost: "$180 – $200 / hr",
     category: "Labor Rate (10–15 Hours)",
-    note: "Typical major repair labor: $1,300 – $2,400+ on top of parts",
+    note: "Typical major repair labor: $1,800 – $3,000 on top of parts",
   },
 ];
 

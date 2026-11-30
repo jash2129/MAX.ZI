@@ -4,6 +4,7 @@ import { clientDealConfig } from "@/lib/deal-config";
 import { liveOverrides } from "@/lib/live-config";
 import { loadSession, saveSession } from "@/lib/session-store";
 import { streamingEnabled } from "@/lib/llm-stream";
+import { screenFor } from "@/lib/customer-screen";
 
 function replyBody(decision: ControllerDecision, clientBeatId: unknown, routeStart: number) {
   return {
@@ -47,7 +48,9 @@ export async function POST(request: Request) {
       const greeting = greetingOf(warmConfig);
       // While the customer answers the greeting: the AI provider reads Max's instructions once
       after(() => primeNativeFor(warmConfig).catch(() => false));
-      return NextResponse.json({ ok: true, routeMs: Date.now() - routeStart, streaming: streamingEnabled(), greeting });
+      // The customer's screen wording: the dealership's (portal), else the approved defaults
+      const screen = screenFor((warmConfig.agent as { screen?: unknown } | undefined)?.screen, warmConfig.vehicle_make);
+      return NextResponse.json({ ok: true, routeMs: Date.now() - routeStart, streaming: streamingEnabled(), greeting, screen });
     }
     const { messages = [], sessionId = "live_session", clientBeatId, turnId = 0 } = body;
     // Prices never come from the browser: only the vehicle and dealership name may be overridden.

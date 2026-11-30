@@ -9,6 +9,7 @@ import { portalDb } from "@/server/db";
 import { BUILT_IN_NATIVE_PROMPT, KINDS, getDealership, getVersion, listVersions, permissions } from "@/server/portal";
 import { requirePerson } from "@/server/session";
 import { AGENT_LIMITS, agentSettings } from "../../../../../../../tavus-avatar/src/lib/native-engine";
+import { CARD_LABEL, normalizeScreen, screenFor, warrantyItems } from "../../../../../../../tavus-avatar/src/lib/customer-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,11 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const ro = !editable;
   const name = dealership.max_display_name;
   const guardsOn = [a.priceLadder, a.disclosure, a.scriptTalkingPoints].filter(Boolean).length;
+  // The customer's screen: this version's wording over the defaults; the warranty rows only if it wrote its own
+  const ownScreen = normalizeScreen((v?.agent as { screen?: unknown } | undefined)?.screen);
+  const screen = screenFor(ownScreen, dealership.default_vehicle?.make);
+  const brandWarranty = warrantyItems(dealership.default_vehicle?.make);
+  const ownWarranty = ownScreen.warranty?.items ?? [];
 
   return (
     <Shell person={person} sub={<DealershipNav id={id} name={dealership.name} current="agent" reviews={reviews} />}>
@@ -135,6 +141,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
               { id: "context", label: "Greeting & context", hint: "First line, background" },
               { id: "docs", label: "Knowledge documents", hint: `${a.docs.length} document${a.docs.length === 1 ? "" : "s"}` },
               { id: "guard", label: "Safety switches", hint: `${guardsOn} of 3 on · 4 always on` },
+              { id: "screen", label: "Customer's screen", hint: "Cards and panels" },
             ]}
             note={
               liveV && liveV.id !== v.id
@@ -247,6 +254,54 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
                     <li>Never says the same sentence twice</li>
                   </ul>
                 </div>
+              </section>
+
+              <section className="panel" data-tab="screen" id="tab-screen">
+                <h2>Customer&apos;s screen</h2>
+                <p className="lead">
+                  What the customer sees beside {name} while he explains the offer. Each card lights up when he talks about it; the GAP card appears
+                  only when he explains GAP. The warranty panel opens when he explains the factory warranty, the cost panel when he explains repair
+                  costs, the price when he says it, and the summary on a yes.
+                </p>
+                {screen.cards.map((c) => (
+                  <div key={c.key} className="doc">
+                    <strong>{CARD_LABEL[c.key]} card</strong>
+                    <label htmlFor={`screen_card_${c.key}_title`}>Title</label>
+                    <input id={`screen_card_${c.key}_title`} name={`screen_card_${c.key}_title`} defaultValue={c.title} readOnly={ro} maxLength={120} />
+                    <label htmlFor={`screen_card_${c.key}_subtitle`}>Subtitle</label>
+                    <input id={`screen_card_${c.key}_subtitle`} name={`screen_card_${c.key}_subtitle`} defaultValue={c.subtitle} readOnly={ro} maxLength={160} />
+                    <label htmlFor={`screen_card_${c.key}_bullets`}>Bullets (one per line, up to 8)</label>
+                    <textarea id={`screen_card_${c.key}_bullets`} name={`screen_card_${c.key}_bullets`} rows={4} defaultValue={c.bullets.join("\n")} readOnly={ro} />
+                  </div>
+                ))}
+                {(["warranty", "costs"] as const).map((k) => (
+                  <div key={k} className="doc">
+                    <strong>{k === "warranty" ? "Factory warranty panel" : "Repair cost panel"}</strong>
+                    <label htmlFor={`screen_${k}_title`}>Title</label>
+                    <input id={`screen_${k}_title`} name={`screen_${k}_title`} defaultValue={screen[k].title} readOnly={ro} maxLength={120} />
+                    <label htmlFor={`screen_${k}_items`}>Rows (one per line: label | value)</label>
+                    <textarea
+                      id={`screen_${k}_items`}
+                      name={`screen_${k}_items`}
+                      rows={5}
+                      defaultValue={(k === "warranty" ? ownWarranty : screen.costs.items).map((i) => `${i.label} | ${i.value}`).join("\n")}
+                      readOnly={ro}
+                      placeholder={k === "warranty" ? brandWarranty.map((i) => `${i.label} | ${i.value}`).join("\n") : ""}
+                    />
+                    {k === "warranty" && (
+                      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                        Leave the rows empty to use the {dealership.default_vehicle?.make || "brand"}&apos;s factory warranty from TXM&apos;s table
+                        {brandWarranty.length ? ` (${brandWarranty.map((i) => i.value).join("; ")})` : ""}.
+                      </p>
+                    )}
+                    <label htmlFor={`screen_${k}_note`}>Note under the rows</label>
+                    <input id={`screen_${k}_note`} name={`screen_${k}_note`} defaultValue={screen[k].note} readOnly={ro} maxLength={400} />
+                  </div>
+                ))}
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                  The screen is shown, not spoken: {name} still says only what the talking points and facts approve. No blanket claims like &quot;100%
+                  protected&quot;: saving checks for them.
+                </p>
               </section>
 
               {editable && (
