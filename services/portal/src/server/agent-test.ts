@@ -62,7 +62,7 @@ export async function primeAgentTest(db: Db, userId: string, versionId: string, 
   await primeNativeFor(config);
 }
 
-export async function agentTestTurn(db: Db, userId: string, versionId: string, input: { state?: string; message?: string; kind?: Kind }): Promise<AgentTestReply> {
+export async function agentTestTurn(db: Db, userId: string, versionId: string, input: { state?: string; message?: string; kind?: Kind; interrupted?: string }): Promise<AgentTestReply> {
   const { testDealership: dealership, ...config } = await agentTestConfig(db, userId, versionId, input.kind ?? "script");
   const id = `agent-test-${randomUUID()}`;
   try {
@@ -87,7 +87,16 @@ export async function agentTestTurn(db: Db, userId: string, versionId: string, i
     if (!restored || typeof restored !== "object" || Array.isArray(restored)) throw new PortalError("This test call has expired. Start a new one.");
     // The content always comes from the database, never from the browser
     delete restored.dealConfig;
-    activeStates.set(id, { ...(restored as unknown as CallState), dealConfig: config });
+    const call = { ...(restored as unknown as CallState), dealConfig: config };
+    // The customer talked over Max: his last line, as the AI sees it, ends where they cut him off
+    const cut = typeof input.interrupted === "string" ? input.interrupted.trim().slice(0, 2000) : "";
+    const history = call.free_history;
+    const last = history ? [...history].reverse().find((m) => m.role === "assistant") : undefined;
+    if (cut && last && last.content.startsWith(cut) && cut.length < last.content.length) {
+      last.content = `${cut}… (cut off: the customer talked over you here and didn't hear the rest)`;
+      call.last_spoken_text = cut;
+    }
+    activeStates.set(id, call);
     const d = await processControllerTurn(id, message, config);
     return {
       reply: d.textToSpeak,

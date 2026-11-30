@@ -2,11 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { endOfTurnWaitMs } from "../../../../tavus-avatar/src/lib/turn-taking";
+import { bargeInDecision, endOfTurnWaitMs, expectedSpeechMs } from "../../../../tavus-avatar/src/lib/turn-taking";
 import type { CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
 import { CustomerScreenView, EMPTY_SCREEN, applyScreenCalls, type ScreenState } from "./customer-screen";
 
-type Line = { who: "max" | "customer"; text: string; mode?: string; reason?: string; retried?: string; ms?: number };
+type Line = { who: "max" | "customer"; text: string; mode?: string; reason?: string; retried?: string; ms?: number; cut?: boolean };
+
+const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter(Boolean);
+/**
+ * Max's own voice coming back through the speakers: what was heard is part of the line he's saying
+ * (the browser's echo cancellation misses some, above all without headphones)
+ */
+function isEcho(heard: string, line: string): boolean {
+  const h = words(heard);
+  if (!h.length) return true;
+  const l = words(line);
+  if (` ${l.join(" ")} `.includes(` ${h.join(" ")} `)) return true;
+  const inLine = new Set(l);
+  return h.length >= 3 && h.filter((w) => inLine.has(w)).length / h.length >= 0.8;
+}
 type Tracked = { disclosureGiven: boolean; lowestOffered: number | null; outcome: "open" | "accepted" | "declined" };
 type Phase = "idle" | "listening" | "thinking" | "speaking";
 
@@ -68,6 +82,10 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
   const endedRef = useRef(false);
   const recRef = useRef<Recognizer | null>(null);
   const turnRef = useRef({ final: "", timer: 0 as unknown as ReturnType<typeof setTimeout> | 0, endedAt: 0 });
+  // Interrupting (barge-in): the line Max is saying, how far he got, and what was heard when cut off
+  const lineRef = useRef<{ text: string; startedAt: number; chars: number } | null>(null);
+  const interruptedRef = useRef(false);
+  const cutRef = useRef<string | null>(null);
 
   useEffect(() => {
     setVoiceSupported(Boolean(recognizerClass()) && typeof window !== "undefined" && "speechSynthesis" in window);
@@ -83,14 +101,14 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
 
   const busy = phase === "thinking";
 
-  async function call(message?: string): Promise<{ reply: string; ended: boolean } | null> {
+  async function call(message?: string, interrupted?: string | null): Promise<{ reply: string; ended: boolean } | null> {
     setPhase("thinking");
     setError(null);
     try {
       const res = await fetch("/api/agent-test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: versionId, kind, link, state: message === undefined ? undefined : stateRef.current, message }),
+        body: JSON.stringify({ version: versionId, kind, link, state: message === undefined ? undefined : stateRef.current, message, interrupted: interrupted ?? undefined }),
       });
       const r = await res.json();
       if (!res.ok) throw new Error(r?.error || "The test turn failed.");
@@ -210,6 +228,8 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
 
   // ------------------------------ voice ------------------------------
   function speak(reply: string, then: () => void) {
+    lineRef.current = { text: reply, startedAt: Date.now(), chars: 0 };
+    interruptedRef.current = false;
     if (videoRef.current && roomRef.current) {
       // The avatar says it; its "stopped talking" event (or a time limit by length) ends the turn
       if (speakDoneRef.current) clearTimeout(speakDoneRef.current.timer);
@@ -217,7 +237,9 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
       const timer = setTimeout(avatarSpoke, Math.max(5000, words * 450 + 3000));
       speakDoneRef.current = { then, timer, at: Date.now() };
       setPhase("speaking");
+      phaseRef.current = "speaking";
       void avatarCommand("speak_text", reply).catch(() => avatarSpoke());
+      listen({ whileSpeaking: true });
       return;
     }
     const synth = window.speechSynthesis;
@@ -228,14 +250,50 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
     u.voice = en.find((v) => /natural|google us|aria|guy|samantha/i.test(v.name)) ?? en[0] ?? null;
     u.rate = 1.02;
     setPhase("speaking");
+    phaseRef.current = "speaking";
+    u.onboundary = (e) => {
+      if (lineRef.current) lineRef.current.chars = e.charIndex;
+    };
     u.onend = u.onerror = () => {
+      // Cut off by the customer: their words are already their next turn
+      if (interruptedRef.current) return;
       setPhase("idle");
       then();
     };
     synth.speak(u);
+    listen({ whileSpeaking: true });
   }
 
-  function listen() {
+  /** The customer talked over Max: stop him now, and keep their words as their next turn */
+  function interrupt() {
+    if (interruptedRef.current) return;
+    interruptedRef.current = true;
+    const line = lineRef.current;
+    // What the customer actually heard: up to the last word spoken (the voice), or by time (the avatar)
+    let heardPart = "";
+    if (line) {
+      if (line.chars > 0) heardPart = line.text.slice(0, line.chars);
+      else {
+        const fraction = Math.min(1, (Date.now() - line.startedAt) / expectedSpeechMs(line.text));
+        const w = line.text.split(/\s+/);
+        heardPart = w.slice(0, Math.max(1, Math.floor(w.length * fraction))).join(" ");
+      }
+    }
+    cutRef.current = heardPart.trim() || null;
+    if (videoRef.current && roomRef.current) {
+      if (speakDoneRef.current) clearTimeout(speakDoneRef.current.timer);
+      speakDoneRef.current = null;
+      void avatarCommand("interrupt").catch(() => {});
+    } else if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    setLines((l) => {
+      const i = l.map((x) => x.who).lastIndexOf("max");
+      return i < 0 ? l : l.map((x, n) => (n === i ? { ...x, cut: true } : x));
+    });
+    phaseRef.current = "listening";
+    setPhase("listening");
+  }
+
+  function listen(opts: { whileSpeaking?: boolean } = {}) {
     if (!voiceRef.current || endedRef.current) return;
     const Rec = recognizerClass();
     if (!Rec) return;
@@ -257,12 +315,22 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
         } else interim += r[0].transcript;
       }
       const spoken = `${turnRef.current.final} ${interim}`.trim();
+      // While Max speaks: only a real interruption counts (the call app's rule), never his own echo
+      if (phaseRef.current === "speaking") {
+        const line = lineRef.current;
+        const decision = bargeInDecision(spoken, line ? Date.now() - line.startedAt : 0);
+        if (!decision.interrupt || (line && isEcho(spoken, line.text))) {
+          if (gotFinal) turnRef.current.final = "";
+          return;
+        }
+        interrupt();
+      }
       setHeard(spoken);
       // Still talking: wait. A final: send after the same silence the live call waits for.
       if (turnRef.current.timer) clearTimeout(turnRef.current.timer);
       turnRef.current.timer = 0;
       if (gotFinal && !interim.trim()) {
-        const wait = endOfTurnWaitMs(turnRef.current.final, { final: true, incomplete: false, recentBargeIn: false });
+        const wait = endOfTurnWaitMs(turnRef.current.final, { final: true, incomplete: false, recentBargeIn: interruptedRef.current });
         turnRef.current.timer = setTimeout(() => void sendSpoken(), wait);
       }
     };
@@ -276,7 +344,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
     };
     // Recognizers stop on their own after a while: keep listening while it's the customer's turn
     rec.onend = () => {
-      if (recRef.current === rec && voiceRef.current && !endedRef.current && phaseRef.current === "listening") {
+      if (recRef.current === rec && voiceRef.current && !endedRef.current && (phaseRef.current === "listening" || phaseRef.current === "speaking")) {
         try {
           rec.start();
         } catch {
@@ -285,8 +353,10 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
       }
     };
     recRef.current = rec;
-    setPhase("listening");
-    phaseRef.current = "listening";
+    if (!opts.whileSpeaking) {
+      setPhase("listening");
+      phaseRef.current = "listening";
+    }
     try {
       rec.start();
     } catch {
@@ -309,7 +379,10 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
     recRef.current = null;
     setHeard("");
     setLines((l) => [...l, { who: "customer", text: said }]);
-    const r = await call(said);
+    const cut = cutRef.current;
+    cutRef.current = null;
+    interruptedRef.current = false;
+    const r = await call(said, cut);
     if (!r) {
       listen();
       return;
@@ -319,6 +392,8 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
 
   function stopVoice() {
     voiceRef.current = false;
+    interruptedRef.current = true; // a cancel here must not run the line's "then"
+    cutRef.current = null;
     if (turnRef.current.timer) clearTimeout(turnRef.current.timer);
     recRef.current?.abort();
     recRef.current = null;
@@ -382,7 +457,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
     idle: "",
     listening: "Listening… talk as the customer",
     thinking: "Max is thinking…",
-    speaking: "Max is speaking (wait until he finishes)",
+    speaking: voice ? "Max is speaking. Talk over him to interrupt (headphones work best)" : "Max is speaking",
   };
 
   return (
@@ -444,6 +519,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
           <div key={i} className={`chat-line ${l.who}`}>
             <div className="chat-who">{l.who === "max" ? "Max" : "Customer (you)"}</div>
             <div className="chat-text">{l.text}</div>
+            {l.who === "max" && l.cut && <div className="chat-tag">Interrupted: the customer talked over him</div>}
             {!client && l.who === "max" && l.mode === "neutral" && (
               <div className="chat-tag warn">A check refused the AI&apos;s reply twice, so Max said a neutral line{l.reason ? `: ${l.reason}` : ""}</div>
             )}
@@ -507,8 +583,8 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
       {voice && (
         <p className="muted" style={{ fontSize: 13 }}>
           {video
-            ? "Max speaks through the real avatar. Your voice is heard by your browser (not Deepgram), and your turn ends after the same pause a live call waits for. You can't interrupt Max here: wait until he finishes."
-            : "Voice uses your browser's speech recognition and voice, not the call app's Deepgram and avatar. Your turn ends after the same pause a live call waits for. You can't interrupt Max here: wait until he finishes."}
+            ? "Max speaks through the real avatar. Your voice is heard by your browser (not Deepgram), and your turn ends after the same pause a live call waits for. You can interrupt Max by talking over him; headphones stop him hearing himself."
+            : "Voice uses your browser's speech recognition and voice, not the call app's Deepgram and avatar. Your turn ends after the same pause a live call waits for. You can interrupt Max by talking over him; headphones stop him hearing himself."}
         </p>
       )}
     </div>

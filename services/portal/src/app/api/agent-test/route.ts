@@ -24,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
   const noStore = { "Cache-Control": "no-store" };
-  let body: { version?: unknown; state?: unknown; message?: unknown; kind?: unknown; link?: unknown };
+  let body: { version?: unknown; state?: unknown; message?: unknown; kind?: unknown; link?: unknown; interrupted?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -58,7 +58,12 @@ export async function POST(request: Request) {
     who = person.id;
   }
   try {
-    const r = await agentTestTurn(db, who, version, { state: typeof body.state === "string" ? body.state : undefined, message, kind });
+    const r = await agentTestTurn(db, who, version, {
+      state: typeof body.state === "string" ? body.state : undefined,
+      message,
+      kind,
+      interrupted: typeof body.interrupted === "string" ? body.interrupted : undefined,
+    });
     // Starting a call: while the tester answers the greeting, the AI provider reads Max's instructions once
     if (message === undefined) after(() => primeAgentTest(db, who, version, kind).catch(() => undefined));
     return NextResponse.json(r, { headers: noStore });

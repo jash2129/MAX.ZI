@@ -216,3 +216,29 @@ describe("the customer's screen in the test panel", () => {
   });
 });
 
+describe("interrupting Max in the test panel", () => {
+  it("the AI sees Max's last line cut where the customer talked over him", async () => {
+    const live = (await listVersions(db, U.mgr, "demo-mazda", "script")).find((v) => v.status === "live")!.id;
+    const start = await agentTestTurn(db, U.mgr, live, {});
+    const long = "The factory warranty covers defects only. Wear and tear causes most breakdowns, and that cost is yours.";
+    aiSays({ say: long, outcome: "open" });
+    const t1 = await agentTestTurn(db, U.mgr, live, { state: start.state, message: "What does the warranty cover?" });
+    expect(t1.reply).toBe(long);
+    aiSays({ say: "Sure, go ahead with your question.", outcome: "open" });
+    await agentTestTurn(db, U.mgr, live, { state: t1.state, message: "Wait, hold on, what about my tires?", interrupted: "The factory warranty covers defects only." });
+    const history = aiBodies[0].messages.filter((m: any) => m.role === "assistant").map((m: any) => m.content);
+    expect(history.at(-1)).toBe("The factory warranty covers defects only.… (cut off: the customer talked over you here and didn't hear the rest)");
+  });
+
+  it("a cut-off point that isn't the start of Max's last line is ignored", async () => {
+    const live = (await listVersions(db, U.mgr, "demo-mazda", "script")).find((v) => v.status === "live")!.id;
+    const start = await agentTestTurn(db, U.mgr, live, {});
+    aiSays({ say: "Glad to hear it. How has your day been?", outcome: "open" });
+    const t1 = await agentTestTurn(db, U.mgr, live, { state: start.state, message: "Fine." });
+    aiSays({ say: "Great.", outcome: "open" });
+    await agentTestTurn(db, U.mgr, live, { state: t1.state, message: "Okay", interrupted: "Something Max never said" });
+    const history = aiBodies[0].messages.filter((m: any) => m.role === "assistant").map((m: any) => m.content);
+    expect(history.at(-1)).toBe("Glad to hear it. How has your day been?");
+  });
+});
+
