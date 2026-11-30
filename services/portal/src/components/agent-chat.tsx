@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { bargeInDecision, endOfTurnWaitMs, expectedSpeechMs } from "../../../../tavus-avatar/src/lib/turn-taking";
-import type { CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
+import type { Slide } from "../../../../tavus-avatar/src/lib/customer-screen";
 import { CustomerScreenFrame, EMPTY_SCREEN, applyScreenCalls, type ScreenState } from "./customer-screen";
 
 type Line = { who: "max" | "customer"; text: string; mode?: string; reason?: string; retried?: string; ms?: number; cut?: boolean };
@@ -63,8 +63,9 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
   const [heard, setHeard] = useState("");
   const [voiceSupported, setVoiceSupported] = useState(true);
   // The customer's screen (screen share): its wording from the call's start, the panels Max's replies open
-  const [screen, setScreen] = useState<{ content: CustomerScreen; vehicle?: string } | null>(null);
+  const [screen, setScreen] = useState<{ slides: Slide[]; vehicle?: string } | null>(null);
   const [screenState, setScreenState] = useState<ScreenState>(EMPTY_SCREEN);
+  const slidesRef = useRef<Slide[]>([]);
   // Video: the HeyGen avatar says Max's lines (the same avatar as the call app)
   const [video, setVideo] = useState(false);
   const [avatarState, setAvatarState] = useState<"off" | "connecting" | "on">("off");
@@ -117,8 +118,11 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
       stateRef.current = r.state;
       setState(r.state);
       setTracked(r.tracked);
-      if (r.screen) setScreen({ content: r.screen, vehicle: r.vehicle });
-      if (r.panels?.length) setScreenState((s) => applyScreenCalls(s, r.panels));
+      if (r.slides) {
+        slidesRef.current = r.slides;
+        setScreen({ slides: r.slides, vehicle: r.vehicle });
+      }
+      if (r.panels?.length) setScreenState((s) => applyScreenCalls(slidesRef.current, s, r.panels));
       endedRef.current = Boolean(r.ended);
       setEnded(Boolean(r.ended));
       return { reply: r.reply, ended: Boolean(r.ended) };
@@ -512,7 +516,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
         {!voiceSupported && " Voice needs Chrome or Edge."}
       </p>
       )}
-      {screen && <CustomerScreenFrame screen={screen.content} state={screenState} vehicle={screen.vehicle} caption={[...lines].reverse().find((l) => l.who === "max")?.text} />}
+      {screen && <CustomerScreenFrame slides={screen.slides} state={screenState} vehicle={screen.vehicle} caption={[...lines].reverse().find((l) => l.who === "max")?.text} />}
       <div className="chat-log" ref={logRef} aria-live="polite">
         {!lines.length && phase === "idle" && <p className="muted">Start a test call to hear Max&apos;s greeting.</p>}
         {lines.map((l, i) => (

@@ -1,5 +1,6 @@
 "use server";
 
+import { normalizeSlides } from "../../../../tavus-avatar/src/lib/customer-screen";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
@@ -211,7 +212,54 @@ const TEXT_FILE = /\.(txt|md|markdown|csv|json|tsv|html?)$/i;
 const MAX_FILE_BYTES = 1_000_000;
 
 /** The Agent studio's "Customer's screen" fields as the agent's screen settings */
+const lines = (v: FormDataEntryValue | null) =>
+  String(v ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+const rowsOf = (v: FormDataEntryValue | null) =>
+  lines(v).map((l) => {
+    const [label, ...rest] = l.split("|");
+    return { label: label.trim(), value: rest.join("|").trim() };
+  });
+
+/** The presentation editor (Agent → Presentation): the slides in their new order, removed ones left out, a new one added */
+function slidesFromForm(form: FormData) {
+  const slides: Array<{ pos: number; n: number; slide: Record<string, unknown> }> = [];
+  for (let i = 0; form.has(`slide_title_${i}`); i++) {
+    if (form.get(`slide_remove_${i}`)) continue;
+    slides.push({
+      pos: Number(form.get(`slide_pos_${i}`)) || i + 1,
+      n: i,
+      slide: {
+        id: str(form, `slide_id_${i}`),
+        kind: str(form, `slide_kind_${i}`),
+        title: str(form, `slide_title_${i}`),
+        subtitle: str(form, `slide_subtitle_${i}`),
+        bullets: lines(form.get(`slide_bullets_${i}`)),
+        rows: rowsOf(form.get(`slide_rows_${i}`)),
+        note: str(form, `slide_note_${i}`),
+        topics: str(form, `slide_topics_${i}`),
+        optional: Boolean(form.get(`slide_optional_${i}`)),
+      },
+    });
+  }
+  const title = str(form, "slide_new_title");
+  if (title) {
+    const kind = str(form, "slide_new_kind") || "product";
+    const body = form.get("slide_new_bullets");
+    slides.push({
+      pos: Number(form.get("slide_new_pos")) || slides.length + 1,
+      n: 1000,
+      slide: { kind, title, topics: str(form, "slide_new_topics"), ...(kind === "facts" ? { rows: rowsOf(body) } : { bullets: lines(body) }) },
+    });
+  }
+  // A slide moved to position 3 goes before the slide that was 3 (ties: the moved or new one first)
+  return slides.sort((a, b) => a.pos - b.pos || (a.n === 1000 ? -1 : b.n === 1000 ? 1 : a.n - b.n)).map((x) => x.slide);
+}
+
 function screenFromForm(form: FormData) {
+  if (form.has("slide_title_0")) return { slides: normalizeSlides(slidesFromForm(form)) };
   if (!form.has("screen_card_vsc_title")) return undefined;
   const rows = (k: string) =>
     String(form.get(k) ?? "")

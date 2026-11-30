@@ -10,7 +10,7 @@ import { portalDb } from "@/server/db";
 import { BUILT_IN_NATIVE_PROMPT, KINDS, getDealership, getVersion, listVersions, permissions } from "@/server/portal";
 import { requirePerson } from "@/server/session";
 import { AGENT_LIMITS, agentSettings } from "../../../../../../../tavus-avatar/src/lib/native-engine";
-import { CARD_LABEL, normalizeScreen, screenFor, warrantyItems } from "../../../../../../../tavus-avatar/src/lib/customer-screen";
+import { SLIDE_KINDS, SLIDE_KIND_LABEL, presentationFor, warrantyItems } from "../../../../../../../tavus-avatar/src/lib/customer-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -67,10 +67,9 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const ro = !editable;
   const name = dealership.max_display_name;
   const guardsOn = [a.priceLadder, a.disclosure, a.scriptTalkingPoints].filter(Boolean).length;
-  const ownScreen = normalizeScreen((v?.agent as { screen?: unknown } | undefined)?.screen);
-  const screen = screenFor(ownScreen, dealership.default_vehicle?.make);
+  // The presentation as stored (the defaults until this dealership saves its own); brand warranty rows not filled in
+  const slides = presentationFor((v?.agent as { screen?: unknown } | undefined)?.screen, dealership.default_vehicle?.make, false);
   const brandWarranty = warrantyItems(dealership.default_vehicle?.make);
-  const ownWarranty = ownScreen.warranty?.items ?? [];
   const ladder = ((livePrice?.steps as number[] | undefined) ?? []).map(Number);
   const facts = ((liveKb?.facts as unknown[] | undefined) ?? []).length;
   const beats = ((v?.beats as unknown[] | undefined) ?? []).length;
@@ -248,47 +247,136 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
                   </p>
                 </Section>
 
-                <Section title="Customer's screen" hint="Cards and panels">
+                <Section title="Presentation" hint={`${slides.length} slides · the customer's screen`}>
                   <p className="lead">
-                    What the customer sees beside {name}. {name} picks the panel that fits what he&apos;s saying; the price shows when he says it and the summary on a
-                    yes.
+                    The slides the customer sees beside {name}, in order. {name} is given this list and puts a slide on screen when it fits what he&apos;s
+                    saying; code checks it against the slide&apos;s &quot;show when&quot; words. The price slide shows when he says the price, the summary on a
+                    yes. Change your process here and {name} follows it in the same approval.
                   </p>
-                  {screen.cards.map((c) => (
-                    <div key={c.key} className="doc">
-                      <strong>{CARD_LABEL[c.key]} card</strong>
-                      <label htmlFor={`screen_card_${c.key}_title`}>Title</label>
-                      <input id={`screen_card_${c.key}_title`} name={`screen_card_${c.key}_title`} defaultValue={c.title} readOnly={ro} maxLength={120} />
-                      <label htmlFor={`screen_card_${c.key}_subtitle`}>Subtitle</label>
-                      <input id={`screen_card_${c.key}_subtitle`} name={`screen_card_${c.key}_subtitle`} defaultValue={c.subtitle} readOnly={ro} maxLength={160} />
-                      <label htmlFor={`screen_card_${c.key}_bullets`}>Bullets (one per line, up to 8)</label>
-                      <textarea id={`screen_card_${c.key}_bullets`} name={`screen_card_${c.key}_bullets`} rows={4} defaultValue={c.bullets.join("\n")} readOnly={ro} />
-                    </div>
-                  ))}
-                  {(["warranty", "costs"] as const).map((k) => (
-                    <div key={k} className="doc">
-                      <strong>{k === "warranty" ? "Factory warranty panel" : "Repair cost panel"}</strong>
-                      <label htmlFor={`screen_${k}_title`}>Title</label>
-                      <input id={`screen_${k}_title`} name={`screen_${k}_title`} defaultValue={screen[k].title} readOnly={ro} maxLength={120} />
-                      <label htmlFor={`screen_${k}_items`}>Rows (one per line: label | value)</label>
-                      <textarea
-                        id={`screen_${k}_items`}
-                        name={`screen_${k}_items`}
-                        rows={4}
-                        defaultValue={(k === "warranty" ? ownWarranty : screen.costs.items).map((i) => `${i.label} | ${i.value}`).join("\n")}
-                        readOnly={ro}
-                        placeholder={k === "warranty" ? brandWarranty.map((i) => `${i.label} | ${i.value}`).join("\n") : ""}
-                      />
-                      {k === "warranty" && (
-                        <p className="hint">
-                          Empty = the {dealership.default_vehicle?.make || "brand"}&apos;s factory warranty
-                          {brandWarranty.length ? ` (${brandWarranty.map((i) => i.value).join("; ")})` : ""}.
-                        </p>
+                  {slides.map((sl, i) => (
+                    <details key={`${sl.id}-${i}`} className="doc slide-edit">
+                      <summary>
+                        <span className="slide-n">{i + 1}</span>
+                        <span className="slide-t">
+                          <b>{sl.title}</b>
+                          <small>
+                            {SLIDE_KIND_LABEL[sl.kind].split(" (")[0]}
+                            {sl.topics.length ? ` · shows when: ${sl.topics.join(", ")}` : ""}
+                            {sl.optional ? " · optional" : ""}
+                          </small>
+                        </span>
+                      </summary>
+                      <div className="slide-grid">
+                        <div>
+                          <label htmlFor={`slide_title_${i}`}>Title</label>
+                          <input id={`slide_title_${i}`} name={`slide_title_${i}`} defaultValue={sl.title} readOnly={ro} maxLength={120} required />
+                        </div>
+                        <div>
+                          <label htmlFor={`slide_kind_${i}`}>Type</label>
+                          <select id={`slide_kind_${i}`} name={`slide_kind_${i}`} defaultValue={sl.kind} disabled={ro}>
+                            {SLIDE_KINDS.map((k) => (
+                              <option key={k} value={k}>
+                                {SLIDE_KIND_LABEL[k]}
+                              </option>
+                            ))}
+                          </select>
+                          {ro && <input type="hidden" name={`slide_kind_${i}`} value={sl.kind} />}
+                        </div>
+                        <div>
+                          <label htmlFor={`slide_subtitle_${i}`}>{sl.kind === "info" || sl.kind === "facts" ? "Small line above the title" : "Line under the title"}</label>
+                          <input id={`slide_subtitle_${i}`} name={`slide_subtitle_${i}`} defaultValue={sl.subtitle} readOnly={ro} maxLength={160} />
+                        </div>
+                        <div>
+                          <label htmlFor={`slide_id_${i}`}>Short id (what {name} names)</label>
+                          <input id={`slide_id_${i}`} name={`slide_id_${i}`} defaultValue={sl.id} readOnly={ro} maxLength={40} pattern="[a-z0-9_]+" />
+                        </div>
+                      </div>
+                      {sl.kind !== "price" && sl.kind !== "summary" && (
+                        <>
+                          <label htmlFor={`slide_topics_${i}`}>Show when {name} or the customer talks about (comma-separated words)</label>
+                          <input id={`slide_topics_${i}`} name={`slide_topics_${i}`} defaultValue={sl.topics.join(", ")} readOnly={ro} placeholder="paint, scratches, sun damage" />
+                        </>
                       )}
-                      <label htmlFor={`screen_${k}_note`}>Note under the rows</label>
-                      <input id={`screen_${k}_note`} name={`screen_${k}_note`} defaultValue={screen[k].note} readOnly={ro} maxLength={400} />
-                    </div>
+                      {sl.kind === "facts" ? (
+                        <>
+                          <label htmlFor={`slide_rows_${i}`}>Rows (one per line: label | value)</label>
+                          <textarea
+                            id={`slide_rows_${i}`}
+                            name={`slide_rows_${i}`}
+                            rows={4}
+                            defaultValue={sl.rows.map((r) => `${r.label} | ${r.value}`).join("\n")}
+                            readOnly={ro}
+                            placeholder={sl.id === "warranty" ? brandWarranty.map((r) => `${r.label} | ${r.value}`).join("\n") : "Engine replacement | $7,000"}
+                          />
+                          {sl.id === "warranty" && (
+                            <p className="hint">
+                              Empty = the {dealership.default_vehicle?.make || "brand"}&apos;s factory warranty
+                              {brandWarranty.length ? ` (${brandWarranty.map((r) => r.value).join("; ")})` : ""}.
+                            </p>
+                          )}
+                          <input type="hidden" name={`slide_bullets_${i}`} value={sl.bullets.join("\n")} />
+                        </>
+                      ) : sl.kind === "info" || sl.kind === "product" ? (
+                        <>
+                          <label htmlFor={`slide_bullets_${i}`}>Points (one per line, up to 8)</label>
+                          <textarea id={`slide_bullets_${i}`} name={`slide_bullets_${i}`} rows={4} defaultValue={sl.bullets.join("\n")} readOnly={ro} />
+                          <input type="hidden" name={`slide_rows_${i}`} value={sl.rows.map((r) => `${r.label} | ${r.value}`).join("\n")} />
+                        </>
+                      ) : null}
+                      {sl.kind !== "price" && sl.kind !== "summary" && (
+                        <>
+                          <label htmlFor={`slide_note_${i}`}>Note (a highlighted line at the bottom)</label>
+                          <input id={`slide_note_${i}`} name={`slide_note_${i}`} defaultValue={sl.note} readOnly={ro} maxLength={400} />
+                        </>
+                      )}
+                      <div className="row" style={{ marginTop: 10 }}>
+                        <label className="check" style={{ margin: 0 }}>
+                          Position
+                          <input type="number" name={`slide_pos_${i}`} defaultValue={i + 1} min={1} max={30} readOnly={ro} style={{ width: 70, marginLeft: 6 }} />
+                        </label>
+                        {sl.kind === "product" && (
+                          <label className="check" style={{ margin: 0 }}>
+                            <input type="checkbox" name={`slide_optional_${i}`} defaultChecked={sl.optional} disabled={ro} /> Optional: hidden until {name} explains it, not
+                            part of the package
+                          </label>
+                        )}
+                        {editable && (
+                          <label className="check" style={{ margin: 0 }}>
+                            <input type="checkbox" name={`slide_remove_${i}`} /> Remove this slide
+                          </label>
+                        )}
+                      </div>
+                    </details>
                   ))}
-                  <p className="hint">No blanket claims like &quot;100% protected&quot;: saving checks for them.</p>
+                  {editable && (
+                    <div className="doc add">
+                      <strong>Add a slide</strong>
+                      <div className="slide-grid">
+                        <div>
+                          <label htmlFor="slide_new_title">Title</label>
+                          <input id="slide_new_title" name="slide_new_title" maxLength={120} placeholder="Paint Protection" />
+                        </div>
+                        <div>
+                          <label htmlFor="slide_new_kind">Type</label>
+                          <select id="slide_new_kind" name="slide_new_kind" defaultValue="product">
+                            {SLIDE_KINDS.filter((k) => k !== "price" && k !== "summary").map((k) => (
+                              <option key={k} value={k}>
+                                {SLIDE_KIND_LABEL[k]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <label htmlFor="slide_new_topics">Show when {name} or the customer talks about</label>
+                      <input id="slide_new_topics" name="slide_new_topics" placeholder="paint, scratches, sun damage" />
+                      <label htmlFor="slide_new_bullets">Points or rows (one per line; rows as label | value)</label>
+                      <textarea id="slide_new_bullets" name="slide_new_bullets" rows={3} />
+                      <label htmlFor="slide_new_pos">Position</label>
+                      <input id="slide_new_pos" name="slide_new_pos" type="number" min={1} max={30} defaultValue={Math.max(1, slides.length - 1)} style={{ width: 90 }} />
+                      <p className="hint">Save, then open the new slide above to fill in the rest. Test it on the right.</p>
+                    </div>
+                  )}
+                  <p className="hint">The screen is shown, not spoken: {name} still says only what the talking points and facts approve. No blanket claims like &quot;100% protected&quot;.</p>
                 </Section>
 
                 <Section title="Safety" hint={`${guardsOn} of 3 switches on · 4 rules always on`}>

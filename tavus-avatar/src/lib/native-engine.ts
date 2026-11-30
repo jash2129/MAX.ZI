@@ -25,7 +25,7 @@
  * Pure apart from the fetch: the caller (processNativeTurn in beat-controller.ts) owns the call state.
  */
 import { addedRisk, numberTokens } from "./ai-speech";
-import { SCREEN_NOTE, normalizeScreen, screenProblems, type ScreenOverrides } from "./customer-screen";
+import { DEFAULT_SLIDES, normalizeScreen, screenNote, screenProblems, type ScreenOverrides, type Slide } from "./customer-screen";
 import { guardFreeText, lowestAllowedPrice, numberWithUnit, type ChatMessage, type GuardContext, type GuardResult } from "./free-ai";
 import { llmTarget, partialJsonString, streamChat, takeLeadSentences } from "./llm-stream";
 import { DEFAULT_LADDER, floorOf, spokenDailyRates, spokenPrice } from "./price-ladder";
@@ -178,6 +178,8 @@ export interface NativeData {
   /** guardrail switches (default on) */
   priceLadder?: boolean;
   disclosureOn?: boolean;
+  /** the dealership's presentation (the customer's screen); default: today's slides */
+  slides?: Slide[];
 }
 
 export function nativeDataBlock(d: NativeData): string {
@@ -193,7 +195,7 @@ export function nativeDataBlock(d: NativeData): string {
   if (d.talkingPoints.length) parts.push(`Talking points (approved material; use what fits this customer, in any order, in your own words):\n${d.talkingPoints.map((t) => `- ${t}`).join("\n")}`);
   for (const doc of d.docs ?? []) parts.push(`Document: ${doc.title}\n${doc.text}`);
   parts.push(`Facts (the only other facts you may use):\n${d.facts}`);
-  parts.push(SCREEN_NOTE);
+  parts.push(screenNote(d.slides ?? DEFAULT_SLIDES));
   return parts.join("\n\n");
 }
 
@@ -261,7 +263,7 @@ export interface NativeReply {
   say: string;
   outcome: NativeOutcomeTag;
   endCall: boolean;
-  /** the screen panels the AI chose (ids from SCREEN_PANELS; code checks them) */
+  /** the slides the AI chose for the customer's screen (slide ids; code checks them) */
   show?: string[];
 }
 

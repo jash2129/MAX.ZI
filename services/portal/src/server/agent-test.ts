@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 
 import { activeStates, getOrCreateCallState, greetingOf, primeNativeFor, processControllerTurn, resetCallState, type CallState } from "../../../../tavus-avatar/src/lib/beat-controller";
 import { llmTarget } from "../../../../tavus-avatar/src/lib/llm-stream";
-import { screenFor, type CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
+import { presentationFor, screenFor, type CustomerScreen, type Slide } from "../../../../tavus-avatar/src/lib/customer-screen";
 import type { Db } from "../../../control-plane/src/db";
 import { PortalError, agentTestConfig, type Kind } from "./portal";
 
@@ -33,6 +33,8 @@ export interface AgentTestReply {
   ms?: number;
   /** the customer's screen (sent when the call starts): its wording, and the vehicle it names */
   screen?: CustomerScreen;
+  /** the presentation (sent when the call starts): this version's slides, in order */
+  slides?: Slide[];
   vehicle?: string;
   /** the panels this reply opens on the customer's screen (the call app's tool names) */
   panels?: Array<{ name: string; args: Record<string, unknown> }>;
@@ -71,8 +73,10 @@ export async function agentTestTurn(db: Db, userId: string, versionId: string, i
       const greeting = greetingOf(config);
       st.last_spoken_text = greeting;
       const vehicle = [config.vehicle_year, config.vehicle_make, config.vehicle_model].filter(Boolean).join(" ");
-      const screen = screenFor((config.agent as { screen?: unknown } | undefined)?.screen, config.vehicle_make);
-      return { reply: greeting, state: pack(st), ended: false, mode: "greeting", dealership, screen, vehicle, tracked: tracked(st) };
+      const own = (config.agent as { screen?: unknown } | undefined)?.screen;
+      const screen = screenFor(own, config.vehicle_make);
+      const slides = presentationFor(own, config.vehicle_make);
+      return { reply: greeting, state: pack(st), ended: false, mode: "greeting", dealership, screen, slides, vehicle, tracked: tracked(st) };
     }
     const message = input.message.trim().slice(0, MAX_MESSAGE_CHARS);
     if (!message) throw new PortalError("Type what the customer says.");

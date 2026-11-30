@@ -214,6 +214,23 @@ describe("the customer's screen in the test panel", () => {
     ).rejects.toThrow(/blanket claim/);
     await deleteDraft(db, U.mgr, "script", d);
   });
+
+  it("a draft with its own slides: saved, sent to the test call, and Max's slide opens", async () => {
+    const d = await createDraft(db, U.mgr, "demo-mazda", "script");
+    const slides = [
+      { id: "paint", kind: "product", title: "Paint Protection", subtitle: "Sun and scratches", bullets: ["5 years"], topics: ["paint", "scratches"] },
+      { kind: "price", title: "Your package" },
+    ];
+    await saveAgentDraft(db, U.mgr, d, { native_prompt: "", agent: { screen: { slides } } } as any);
+    const start = await agentTestTurn(db, U.mgr, d, {});
+    expect(start.slides!.map((x) => x.id)).toEqual(["paint", "price", "summary"]);
+    aiSays({ say: "Paint protection keeps the finish safe from scratches.", show: ["paint"], outcome: "open" });
+    const r = await agentTestTurn(db, U.mgr, d, { state: start.state, message: "What about the paint?" });
+    expect(r.panels).toContainEqual({ name: "show_slide", args: { id: "paint" } });
+    // A slide Max can never reach is refused
+    await expect(saveAgentDraft(db, U.mgr, d, { native_prompt: "", agent: { screen: { slides: [{ kind: "product", title: "Paint" }] } } } as any)).rejects.toThrow(/needs at least one/);
+    await deleteDraft(db, U.mgr, "script", d);
+  });
 });
 
 describe("interrupting Max in the test panel", () => {

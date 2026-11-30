@@ -91,6 +91,14 @@ Next.js app (`tavus-avatar/`) for an AWS Summit Sydney booth demo. Real-time con
     its sha256; the link runs that one version as its maker (stops if they lose access), expires in 1-30
     days, can be turned off, and has caps (400 turns, 20 video sessions; `app.use_test_link` counts
     them). The client sees only the conversation: no settings, check details or staff wording.
+    **Presentation** (the customer's screen; Agent page → Presentation; `agent.screen.slides`,
+    `src/lib/customer-screen.ts`): each dealership's own ordered slide list (explainer, facts table,
+    product, price, summary), saved on the script version, so a new process changes Max's prompt and his
+    slides in one approval. Max is given the slides and what each shows (approved wording he may say),
+    names one in his reply's `show` field, and code accepts it only if its "show when" words fit the turn.
+    No slide list = today's six panels as default slides (ids warranty, costs, bumper_to_bumper,
+    tire_wheel, maintenance, gap; unchanged ones keep their tuned triggers). Today's ids send the call
+    app's old tool calls; new slides send `show_slide {id}` (only the portal shows those so far).
   - `MAX_MODE=free` - Option D (only when set): the AI runs the whole call from the full script and knowledge base
     (`src/lib/free-ai.ts`, `processFreeTurn` in `beat-controller.ts`). Code still enforces the price
     ladder ($4 → $3.50 → $3.25 → $3, one step at a time, only from Beat 22), no invented figures or risky

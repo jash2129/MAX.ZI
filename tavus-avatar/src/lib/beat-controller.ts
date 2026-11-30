@@ -22,7 +22,7 @@ import {
   type ChatMessage,
 } from "./free-ai";
 import { factoryWarranty } from "./factory-warranty";
-import { checkedScreenPicks, turnScreenCalls } from "./customer-screen";
+import { checkedScreenPicks, presentationFor, slidesText, turnScreenCalls } from "./customer-screen";
 import {
   isNativeEnabled,
   isNativePushback,
@@ -3123,9 +3123,12 @@ function nativeData(dealConfig: DealConfig) {
   const vehicle = `${dealConfig.vehicle_year} ${dealConfig.vehicle_make} ${dealConfig.vehicle_model}`.trim();
   // What the guard accepts as approved wording: every beat, also the price and close lines left out of
   // the talking points ("everything is covered" is in the approved price line)
+  // The customer's screen: this dealership's slides (or today's), part of the same approved version.
+  // What they show is approved wording too, so Max's words and the screen come from one source.
+  const slides = presentationFor((dealConfig.agent as { screen?: unknown } | undefined)?.screen, dealConfig.vehicle_make);
   const approvedText = `${(agent.scriptTalkingPoints ? scriptBeats() : [])
     .map((b) => formatSpeechText(renderBeatText(b, dealConfig)))
-    .join(" ")} ${agentText(agent)}`;
+    .join(" ")} ${agentText(agent)} ${slidesText(slides)}`;
   return {
     vehicle,
     talkingPoints,
@@ -3137,6 +3140,7 @@ function nativeData(dealConfig: DealConfig) {
     docs: agent.docs,
     priceLadder: agent.priceLadder,
     disclosureOn: agent.disclosure,
+    slides,
   };
 }
 
@@ -3287,8 +3291,8 @@ async function processNativeTurn(
 
   // The customer's screen: the panels Max's words call for (customer-screen.ts), then the price
   // The AI's own pick (checked: it must fit what's being said) stays on screen; keywords are the backup
-  const toolCalls: ControllerDecision["toolCalls"] = turnScreenCalls(customerTranscript, say, reply.show);
-  const dropped = checkedScreenPicks(reply.show, customerTranscript, say).rejected;
+  const toolCalls: ControllerDecision["toolCalls"] = turnScreenCalls(customerTranscript, say, reply.show, data.slides);
+  const dropped = checkedScreenPicks(reply.show, customerTranscript, say, data.slides).rejected;
   if (reply.show?.length) console.log(JSON.stringify({ event: "screen_pick", sessionId, picked: reply.show, dropped }));
   // A new price waits for a yes; a yes to the waiting price clears it
   if (unconfirmed === null && pendingBefore !== null) state.native_offer_pending = null;

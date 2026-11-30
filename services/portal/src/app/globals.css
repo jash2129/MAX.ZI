@@ -501,3 +501,19 @@ a.todo:hover { border-color: var(--accent); }
   .cs-welcome strong { font-size: 28px; }
   .cs-welcome { font-size: 16px; }
 }
+
+/* ---------- Presentation editor and explainer slides ---------- */
+.cs-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #d6dbe8; }
+.cs-points li { padding: 9px 12px 9px 30px; border-radius: 10px; background: var(--cs-panel); position: relative; }
+.cs-points li::before { content: "✓"; position: absolute; left: 11px; color: var(--cs-ok); font-weight: 700; }
+@container (min-width: 640px) { .cs-points li { font-size: 15px; } }
+.slide-edit { padding: 0; }
+.slide-edit > summary { list-style: none; display: flex; gap: 10px; align-items: center; padding: 10px; cursor: pointer; }
+.slide-edit > summary::-webkit-details-marker { display: none; }
+.slide-edit[open] > summary { border-bottom: 1px solid var(--line); }
+.slide-edit > :not(summary) { margin-left: 10px; margin-right: 10px; }
+.slide-edit > :last-child { margin-bottom: 10px; }
+.slide-n { flex: none; width: 26px; height: 26px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.slide-t { display: flex; flex-direction: column; min-width: 0; }
+.slide-t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 10px; }
