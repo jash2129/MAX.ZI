@@ -101,36 +101,31 @@ export default async function DealershipPage({ params, searchParams }: { params:
               <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
               <path d="M12 19v3" />
             </svg>
-            Test Max now
-          </Link>
-          <Link className="button" href={`/d/${id}/agent`}>
-            Open the agent
+            Open &amp; test the agent
           </Link>
         </div>
       </section>
 
-      <h2 id="reviews">Needs your attention</h2>
-      {todos.length ? (
-        <div className="tiles">
-          {todos.map((t) => (
-            <div key={t.key} className="todo">
-              <span className={`badge ${t.badge}`} style={{ flex: "none" }}>
-                {t.badge === "draft" ? "Draft" : "In review"}
-              </span>
-              <div>
-                <strong>{t.title}</strong>
-                <span className="small">{t.text}</span>
-                <Link href={t.href} style={{ fontWeight: 600, fontSize: 14 }}>
-                  {t.link}
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="panel muted" style={{ margin: 0 }}>
-          Nothing waiting. Everything customers hear is approved.
-        </p>
+      <div id="reviews" />
+      {todos.length > 0 && (
+        <>
+          <h2>Needs your attention</h2>
+          <div className="tiles">
+            {todos.map((t) => (
+              <Link key={t.key} href={t.href} className="todo">
+                <span className={`state ${t.badge}`} style={{ flex: "none" }}>
+                  <span className="dot" aria-hidden="true" />
+                  {t.badge === "draft" ? "Draft" : "In review"}
+                </span>
+                <div>
+                  <strong>{t.title}</strong>
+                  <span className="small">{t.text}</span>
+                  <span style={{ fontWeight: 600, fontSize: 14, color: "var(--accent)" }}>{t.link}</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="section-head">
@@ -166,38 +161,34 @@ export default async function DealershipPage({ params, searchParams }: { params:
       </div>
 
       <div className="section-head">
-        <h2>Calls, last 30 days</h2>
+        <h2>Last 30 days</h2>
         <Link href={`/d/${id}/calls`} style={{ fontWeight: 600 }}>
-          All calls →
+          Call history →
         </Link>
       </div>
-      <div className="tiles">
-        <div className="tile stat">
-          <span className="small">Calls</span>
-          <span className="big">{stats.calls}</span>
-          <span className="small">{stats.calls ? "in the last 30 days" : "No customer calls yet"}</span>
+      <div className="kpis">
+        <div>
+          <span>Calls</span>
+          <b>{stats.calls}</b>
         </div>
-        <div className="tile stat">
-          <span className="small">Reached the price · finished</span>
-          <span className="big">{show(stats.price_reached_rate)}</span>
-          <span className="small">Finished the call: {show(stats.completed_rate)} · targets 90% and 80%</span>
+        <div>
+          <span>Reached the price</span>
+          <b>{show(stats.price_reached_rate)}</b>
+          <small>target 90%</small>
         </div>
-        <div className="tile stat">
-          <span className="small">Took the package</span>
-          <span className="big">{show(stats.take_rate)}</span>
-          <span className="small">Average daily rate {stats.avg_final_rate === null ? "n/a" : `$${stats.avg_final_rate.toFixed(2)}`}</span>
+        <div>
+          <span>Took the package</span>
+          <b>{show(stats.take_rate)}</b>
+          <small>avg {stats.avg_final_rate === null ? "n/a" : `$${stats.avg_final_rate.toFixed(2)}`}/day</small>
         </div>
-        <div className="tile stat">
-          <span className="small">{dealership.max_display_name} starts speaking after</span>
-          <span className="big">{show(stats.first_audio_ms.median, " ms")}</span>
-          <span className="small">90th percentile {show(stats.first_audio_ms.p90, " ms")}, over {stats.first_audio_ms.turns} turns</span>
+        <div>
+          <span>{dealership.max_display_name} answers in</span>
+          <b>{show(stats.first_audio_ms.median, " ms")}</b>
+          <small>slowest 10%: {show(stats.first_audio_ms.p90, " ms")}</small>
         </div>
-        <div className={`tile stat`} style={stats.compliance_failures ? { borderColor: "var(--bad)", background: "var(--bad-bg)" } : undefined}>
-          <span className="small">Calls breaking a safety rule</span>
-          <span className="big" style={stats.compliance_failures ? { color: "var(--bad)" } : undefined}>
-            {stats.compliance_failures}
-          </span>
-          <span className="small">{stats.compliance_failures ? "Open the calls list to see which" : "None"}</span>
+        <div className={stats.compliance_failures ? "bad" : undefined}>
+          <span>Broke a safety rule</span>
+          <b>{stats.compliance_failures}</b>
         </div>
       </div>
 
@@ -233,7 +224,13 @@ export default async function DealershipPage({ params, searchParams }: { params:
       </details>
 
       <h2 id="people">Team &amp; settings</h2>
-      <h3 style={{ margin: "0 0 8px" }}>People</h3>
+      <div className="settings">
+      <details className="setting" open={Boolean(invite)}>
+        <summary>
+          <b>People</b>
+          <span>{people.length} with access</span>
+        </summary>
+        <div className="setting-body">
       {invite && (
         <div className="notice ok" role="status">
           Invite link for {invite.email} (works once, for 7 days; copy it now, it is not shown again):
@@ -307,10 +304,16 @@ export default async function DealershipPage({ params, searchParams }: { params:
           </p>
         </form>
       )}
+        </div>
+      </details>
 
       {can.edit && (
-        <>
-          <h2 id="webhook">Webhook</h2>
+        <details className="setting" id="webhook" open={Boolean(newSecret)}>
+          <summary>
+            <b>Webhook</b>
+            <span>{webhook ? "Sending call summaries" : "Not set"}</span>
+          </summary>
+          <div className="setting-body">
           {newSecret && (
             <div className="notice ok" role="status">
               Signing secret (copy it into your system now, it is not shown again). Each delivery carries{" "}
@@ -339,12 +342,17 @@ export default async function DealershipPage({ params, searchParams }: { params:
               </form>
             )}
           </div>
-        </>
+          </div>
+        </details>
       )}
 
       {can.edit && (
-        <>
-          <h2 id="api-keys">Deal intake API keys</h2>
+        <details className="setting" id="api-keys" open={Boolean(newKey)}>
+          <summary>
+            <b>Deal intake API keys</b>
+            <span>{apiKeys.filter((k) => !k.revoked_at).length} active</span>
+          </summary>
+          <div className="setting-body">
           {newKey && (
             <div className="notice ok" role="status">
               New API key (copy it into your dealership system now, it is not shown again):
@@ -406,11 +414,16 @@ export default async function DealershipPage({ params, searchParams }: { params:
               <button type="submit">Create API key</button>
             </form>
           </div>
-        </>
+          </div>
+        </details>
       )}
 
-      <h2>Recent changes</h2>
-      <div className="scroll">
+      <details className="setting">
+        <summary>
+          <b>Recent changes</b>
+          <span>Who changed what, last {audit.length}</span>
+        </summary>
+        <div className="setting-body scroll">
         <table>
           <thead>
             <tr>
@@ -432,6 +445,8 @@ export default async function DealershipPage({ params, searchParams }: { params:
             ))}
           </tbody>
         </table>
+        </div>
+      </details>
       </div>
     </Shell>
   );
