@@ -84,12 +84,23 @@ export interface DealershipRow {
   roles: string[];
   live: Record<Kind, number | null>;
   pending: number;
+  /** what the agent is called here, the usual vehicle, versions waiting for an approver, calls in 30 days */
+  agentName: string;
+  vehicle: { year?: string | number; make?: string; model?: string } | null;
+  inReview: number;
+  calls30: number;
 }
 
 export async function listDealerships(db: Db, userId: string): Promise<DealershipRow[]> {
   return run(db, userId, async (tx) => {
     const r = await tx.query<any>(
-      `select d.id, d.name, d.agency_id, app.dealership_roles(d.id) as roles,
+      `select d.id, d.name, d.agency_id, app.dealership_roles(d.id) as roles, d.max_display_name, d.default_vehicle,
+              (select count(*)::int from call where dealership_id = d.id and started_at > now() - interval '30 days') as calls30,
+              (select count(*)::int from (
+                 select 1 from script_version where dealership_id = d.id and status = 'in_test'
+                 union all select 1 from price_ladder_version where dealership_id = d.id and status = 'in_test'
+                 union all select 1 from kb_version where dealership_id = d.id and status = 'in_test')
+               s) as in_review,
               (select version from script_version where dealership_id = d.id and status = 'live') as script_live,
               (select version from price_ladder_version where dealership_id = d.id and status = 'live') as price_live,
               (select version from kb_version where dealership_id = d.id and status = 'live') as kb_live,
@@ -107,6 +118,10 @@ export async function listDealerships(db: Db, userId: string): Promise<Dealershi
       roles: x.roles,
       live: { script: x.script_live, price: x.price_live, kb: x.kb_live },
       pending: x.pending,
+      agentName: x.max_display_name ?? "Max",
+      vehicle: x.default_vehicle ?? null,
+      inReview: x.in_review ?? 0,
+      calls30: x.calls30 ?? 0,
     }));
   });
 }

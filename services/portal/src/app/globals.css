@@ -352,3 +352,31 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .history { margin-top: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .history > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .history .vlist { border: 0; padding: 0; }
+
+/* ---------- Agent list (first page) ---------- */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
+.page-head h1 { margin: 0 0 4px; }
+.page-head p { margin: 0; }
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.agent-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--text); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.agent-card:hover { border-color: var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.08); transform: translateY(-1px); }
+.agent-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agent-card h2 { margin: 0 0 2px; font-size: 18px; }
+.agent-card .muted { font-size: 14px; }
+.agent-card dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border-radius: 10px; background: var(--soft); }
+.agent-card dl div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.agent-card dt { font-size: 12px; color: var(--muted); }
+.agent-card dd { margin: 0; font-family: var(--heading); font-weight: 700; font-size: 18px; }
+.agent-card dd.warn { color: var(--warn); }
+.agent-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+.agent-card-foot .muted { font-size: 13px; }
+.agent-card .open { font-weight: 600; color: var(--accent); font-size: 14px; white-space: nowrap; }
+.new-dealer { margin-top: 28px; background: var(--panel); border: 1px dashed var(--line-strong); border-radius: 14px; }
+.new-dealer[open] { border-style: solid; }
+.new-dealer > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 16px 18px; }
+.new-dealer > summary::-webkit-details-marker { display: none; }
+.new-dealer > summary b { color: var(--accent); }
+.new-form { display: flex; flex-direction: column; gap: 18px; padding: 0 18px 18px; }
+.new-form fieldset { border: 0; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
+.new-form legend { font-weight: 700; font-size: 14px; padding: 0; float: left; width: 100%; margin-bottom: 2px; }
+.new-form .grid2 { clear: both; }
