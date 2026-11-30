@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { bargeInDecision, endOfTurnWaitMs, expectedSpeechMs } from "../../../../tavus-avatar/src/lib/turn-taking";
 import type { CustomerScreen } from "../../../../tavus-avatar/src/lib/customer-screen";
-import { CustomerScreenView, EMPTY_SCREEN, applyScreenCalls, type ScreenState } from "./customer-screen";
+import { CustomerScreenFrame, EMPTY_SCREEN, applyScreenCalls, type ScreenState } from "./customer-screen";
 
 type Line = { who: "max" | "customer"; text: string; mode?: string; reason?: string; retried?: string; ms?: number; cut?: boolean };
 
@@ -512,7 +512,7 @@ export function AgentChat({ versionId, label, kind = "script", dealershipName, l
         {!voiceSupported && " Voice needs Chrome or Edge."}
       </p>
       )}
-      {screen && <CustomerScreenView screen={screen.content} state={screenState} vehicle={screen.vehicle} />}
+      {screen && <CustomerScreenFrame screen={screen.content} state={screenState} vehicle={screen.vehicle} caption={[...lines].reverse().find((l) => l.who === "max")?.text} />}
       <div className="chat-log" ref={logRef} aria-live="polite">
         {!lines.length && phase === "idle" && <p className="muted">Start a test call to hear Max&apos;s greeting.</p>}
         {lines.map((l, i) => (
