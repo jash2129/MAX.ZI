@@ -11,7 +11,8 @@ import {
   revokeApiKeyAction,
   setWebhookAction,
 } from "@/app/actions";
-import { DealershipNav, KIND_LABEL, Notices, Shell, Status } from "@/components/chrome";
+import { DealershipNav, KIND_LABEL, Notices, Shell } from "@/components/chrome";
+import { StateChip, whenLine } from "@/components/versions";
 import { portalDb } from "@/server/db";
 import { KINDS, auditLog, dashboard, getDealership, getVersion, getWebhook, listApiKeys, listPeople, listVersions, permissions, type Kind } from "@/server/portal";
 import { agentSettings } from "../../../../../../tavus-avatar/src/lib/native-engine";
@@ -58,24 +59,14 @@ export default async function DealershipPage({ params, searchParams }: { params:
   const todos = KINDS.flatMap((kind, i) =>
     pending(i).map((v) => {
       const r = v.test_result;
-      if (v.status === "draft") return { key: v.id, badge: "draft", title: `${KIND_LABEL[kind]} v${v.version} is a draft`, text: "Test it, then send it for review.", href: editHref(kind, v.id), link: "Continue editing →" };
+      if (v.status === "draft") return { key: v.id, badge: "draft", title: `${KIND_LABEL[kind]}: your draft (Version ${v.version})`, text: "Test it, then send it for review.", href: editHref(kind, v.id), link: "Continue editing →" };
       const text = !r ? "Run the automatic test, then an approver reviews it." : r.hard_failures > 0 ? `The automatic test failed: ${r.hard_failures} of ${r.calls} calls broke a safety rule.` : "Automatic test passed. An approver needs to look at the changes.";
-      return { key: v.id, badge: "in_test", title: `${KIND_LABEL[kind]} v${v.version} is waiting for review`, text, href: `/d/${id}/${kind}/${v.id}`, link: "Review changes →" };
+      return { key: v.id, badge: "in_test", title: `${KIND_LABEL[kind]}: Version ${v.version} is waiting for review`, text, href: `/d/${id}/${kind}/${v.id}`, link: "Review changes →" };
     })
   );
-  const steps = (liveScript?.beats as unknown[] | undefined)?.length ?? 0;
   const ladder = ((livePrice?.steps as number[] | undefined) ?? []).map(Number);
   const facts = ((liveKb?.facts as unknown[] | undefined) ?? []).length;
   const money = (n: number) => `$${n.toFixed(2)}`;
-  const tag = (i: number) => {
-    const l = liveOf(i);
-    return l ? <span className="badge live">v{l.version} live</span> : <span className="badge in_test">not live</span>;
-  };
-  const extra = (i: number) => {
-    const p = pending(i)[0];
-    return p ? <span className="muted" style={{ fontSize: 13 }}>v{p.version} {p.status === "draft" ? "draft" : "in review"}</span> : null;
-  };
-
   return (
     <Shell person={person} sub={<DealershipNav id={id} name={dealership.name} current="home" reviews={reviews} />}>
       <Notices
@@ -96,8 +87,8 @@ export default async function DealershipPage({ params, searchParams }: { params:
           <h1 id="status-h">{live ? `${dealership.max_display_name} is answering calls for ${dealership.name}` : `${dealership.max_display_name} isn't live for ${dealership.name} yet`}</h1>
           <p>
             {live
-              ? `New calls use: Script v${liveOf(0)!.version} · Price ladder v${liveOf(1)!.version} · Knowledge base v${liveOf(2)!.version}. Calls in progress keep the version they started with.`
-              : "The script, price ladder and knowledge base each need an approved, live version. Finish each draft below and send it for review."}
+              ? "Everything customers hear is approved. Change anything in Agent, test it, and submit it for review: customers keep hearing the live version until it's approved."
+              : "The agent, pricing and facts each need an approved, live version. Finish each draft below and submit it for review."}
           </p>
           <p style={{ fontSize: 13 }}>
             {can.approve ? "You can edit and approve." : can.edit ? "You can edit; an approver makes changes live." : "You can view."} · {dealership.id}
@@ -113,7 +104,7 @@ export default async function DealershipPage({ params, searchParams }: { params:
             Test Max now
           </Link>
           <Link className="button" href={`/d/${id}/agent`}>
-            Open Agent studio
+            Open the agent
           </Link>
         </div>
       </section>
@@ -142,132 +133,36 @@ export default async function DealershipPage({ params, searchParams }: { params:
         </p>
       )}
 
-      <section className="panel" aria-labelledby="how-h" style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
-          <h2 id="how-h" style={{ margin: 0, fontSize: 17 }}>
-            How a change reaches customers
-          </h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            Nothing you edit reaches a call until step 4.
-          </span>
-        </div>
-        <ol className="steps">
-          <li>
-            <b>
-              <span className="n" style={{ background: "var(--draft)" }}>1</span>Draft
-            </b>
-            <span className="small">Edit freely and test it yourself.</span>
-          </li>
-          <li>
-            <b>
-              <span className="n" style={{ background: "var(--warn)" }}>2</span>Automatic test
-            </b>
-            <span className="small">Locked. Simulated customers call Max and every safety rule is checked.</span>
-          </li>
-          <li>
-            <b>
-              <span className="n" style={{ background: "var(--accent)" }}>3</span>Approver review
-            </b>
-            <span className="small">An approver sees exactly what changed and says yes.</span>
-          </li>
-          <li className="last">
-            <b>
-              <span className="n" style={{ background: "var(--ok)" }}>4</span>Live
-            </b>
-            <span className="small">New calls use it. One click rolls back to the previous version.</span>
-          </li>
-        </ol>
-      </section>
-
-      <h2>What {dealership.max_display_name} is made of</h2>
-      <div className="tiles">
-        <article className="tile">
-          <div className="tile-head">
-            <h3>Agent</h3>
-            {tag(0)}
-          </div>
-          <p>How {dealership.max_display_name} talks: personality, context, greeting, documents and safety switches.</p>
-          <dl>
-            <dt>Prompt</dt>
-            <dd>{liveScript?.native_prompt ? "Your own" : "Built-in"}</dd>
-            <dt>Documents</dt>
-            <dd>{agent.docs.length}</dd>
-            <dt>Safety switches</dt>
-            <dd>{guardsOn === 3 ? "All on" : `${guardsOn} of 3 on`}</dd>
-          </dl>
-          {extra(0)}
-          <div className="actions">
-            <Link className="button soft" href={`/d/${id}/agent`}>
-              Edit &amp; test
+      <div className="section-head">
+        <h2>What {dealership.max_display_name} runs on</h2>
+        <span className="muted" style={{ fontSize: 14 }}>
+          Each part goes Draft → Automatic test → Approve → Live. Nothing you edit reaches a call before it&apos;s approved.
+        </span>
+      </div>
+      <div className="setup">
+        {[
+          { i: 0, kind: "script" as Kind, title: "Agent", says: `Prompt, welcome message, background, documents, talking points, customer's screen and safety. ${guardsOn === 3 ? "All safety switches on." : `${guardsOn} of 3 safety switches on.`}`, href: `/d/${id}/agent` },
+          { i: 1, kind: "price" as Kind, title: "Pricing", says: ladder.length ? `Daily prices ${ladder.map(money).join(" → ")} (lowest ${money(ladder[ladder.length - 1])}).` : "No live pricing yet.", href: `/d/${id}/price/${(pending(1)[0] ?? liveOf(1) ?? versions[1][0])?.id ?? ""}` },
+          { i: 2, kind: "kb" as Kind, title: "Facts", says: `${facts} approved answers to customer questions, plus the shared facts.`, href: `/d/${id}/kb/${(pending(2)[0] ?? liveOf(2) ?? versions[2][0])?.id ?? ""}` },
+        ].map((r) => {
+          const l = liveOf(r.i);
+          const p = pending(r.i)[0];
+          return (
+            <Link key={r.kind} href={r.href} className="setup-row">
+              <span className="setup-main">
+                <b>{r.title}</b>
+                <span className="muted">{r.says}</span>
+              </span>
+              <span className="setup-state">
+                {l ? <StateChip status="live" version={l.version} /> : <span className="state in_test">Not live yet</span>}
+                {p && <StateChip status={p.status} version={p.version} />}
+              </span>
+              <span className="setup-go" aria-hidden="true">
+                →
+              </span>
             </Link>
-          </div>
-        </article>
-        <article className="tile">
-          <div className="tile-head">
-            <h3>Talking points</h3>
-            {tag(0)}
-          </div>
-          <p>The approved script {dealership.max_display_name} draws from, plus the recording disclosure.</p>
-          <dl>
-            <dt>Script</dt>
-            <dd>{steps ? `${steps} beats` : "none live"}</dd>
-            <dt>Disclosure</dt>
-            <dd>Word for word</dd>
-          </dl>
-          {extra(0)}
-          <div className="actions">
-            <Link className="button soft" href={liveOf(0) ? `/d/${id}/script/${(pending(0)[0] ?? liveOf(0))!.id}` : `/d/${id}#versions`}>
-              Edit &amp; test
-            </Link>
-          </div>
-        </article>
-        <article className="tile">
-          <div className="tile-head">
-            <h3>Price ladder</h3>
-            {tag(1)}
-          </div>
-          <p>The only daily prices {dealership.max_display_name} may say, highest first.</p>
-          {ladder.length ? (
-            <div className="ladder" aria-label="Daily prices, highest first">
-              {ladder.map((n, i) => (
-                <span key={i} style={{ display: "contents" }}>
-                  <span className={i === ladder.length - 1 ? "floor" : undefined}>
-                    {money(n)}
-                    {i === ladder.length - 1 ? " floor" : ""}
-                  </span>
-                  {i < ladder.length - 1 && <i aria-hidden="true">→</i>}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p>No live price ladder.</p>
-          )}
-          {extra(1)}
-          <div className="actions">
-            <Link className="button soft" href={`/d/${id}/price/${(pending(1)[0] ?? liveOf(1) ?? versions[1][0])?.id ?? ""}`}>
-              Edit &amp; test
-            </Link>
-          </div>
-        </article>
-        <article className="tile">
-          <div className="tile-head">
-            <h3>Knowledge base</h3>
-            {tag(2)}
-          </div>
-          <p>Approved answers to customer questions. {dealership.max_display_name} can&apos;t state facts outside it.</p>
-          <dl>
-            <dt>Facts</dt>
-            <dd>{facts}</dd>
-            <dt>Shared facts</dt>
-            <dd>Included</dd>
-          </dl>
-          {extra(2)}
-          <div className="actions">
-            <Link className="button soft" href={`/d/${id}/kb/${(pending(2)[0] ?? liveOf(2) ?? versions[2][0])?.id ?? ""}`}>
-              Edit &amp; test
-            </Link>
-          </div>
-        </article>
+          );
+        })}
       </div>
 
       <div className="section-head">
@@ -306,60 +201,39 @@ export default async function DealershipPage({ params, searchParams }: { params:
         </div>
       </div>
 
-      <h2 id="versions">Version history</h2>
-      {KINDS.map((kind, i) => (
-        <section key={kind} style={{ marginBottom: 20 }}>
-          <h3 style={{ margin: "0 0 8px" }}>{KIND_LABEL[kind]}</h3>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Version</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Automatic test</th>
-                  <th>Approved</th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions[i].map((v) => (
-                  <tr key={v.id}>
-                    <td>
-                      <Link href={`/d/${id}/${kind}/${v.id}`}>v{v.version}</Link>
-                      {v.notes && <div className="muted">{v.notes}</div>}
-                    </td>
-                    <td>
-                      <Status status={v.status} />
-                    </td>
-                    <td>
-                      {fmt(v.created_at)}
-                      {v.created_by && <div className="muted">{v.created_by}</div>}
-                    </td>
-                    <td>
-                      {v.test_result
-                        ? `${v.test_result.hard_failures === 0 ? "Passed" : "Failed"}: ${v.test_result.calls} calls, ${v.test_result.hard_failures} broke a safety rule`
-                        : "not run"}
-                    </td>
-                    <td>
-                      {fmt(v.approved_at)}
-                      {v.approved_by && <div className="muted">{v.approved_by}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {can.edit && (
-            <form action={newDraftAction} style={{ marginTop: 8 }}>
-              <input type="hidden" name="dealership" value={id} />
-              <input type="hidden" name="kind" value={kind} />
-              <button type="submit">New draft from the live version</button>
-            </form>
-          )}
-        </section>
-      ))}
+      <details className="history" id="versions">
+        <summary>
+          <b>Version history</b>
+          <span className="muted">Every version of each part, newest first</span>
+        </summary>
+        {KINDS.map((kind, i) => (
+          <section key={kind} style={{ marginTop: 16 }}>
+            <h3 style={{ margin: "0 0 8px" }}>{{ script: "Agent", price: "Pricing", kb: "Facts" }[kind]}</h3>
+            <div className="vlist">
+              {versions[i].map((v) => (
+                <Link key={v.id} href={kind === "script" ? `/d/${id}/agent?v=${v.id}` : `/d/${id}/${kind}/${v.id}`} className="vitem">
+                  <StateChip status={v.status} version={v.version} />
+                  <span className="vwhen">
+                    {whenLine(v)}
+                    {v.test_result ? ` · automatic test ${v.test_result.hard_failures === 0 ? "passed" : "failed"}` : ""}
+                  </span>
+                  {v.notes && <span className="vnote">&ldquo;{v.notes}&rdquo;</span>}
+                </Link>
+              ))}
+            </div>
+            {can.edit && !versions[i].some((v) => v.status === "draft") && (
+              <form action={newDraftAction} style={{ marginTop: 8 }}>
+                <input type="hidden" name="dealership" value={id} />
+                <input type="hidden" name="kind" value={kind} />
+                <button type="submit">Start a draft from the live version</button>
+              </form>
+            )}
+          </section>
+        ))}
+      </details>
 
-      <h2 id="people">People</h2>
+      <h2 id="people">Team &amp; settings</h2>
+      <h3 style={{ margin: "0 0 8px" }}>People</h3>
       {invite && (
         <div className="notice ok" role="status">
           Invite link for {invite.email} (works once, for 7 days; copy it now, it is not shown again):

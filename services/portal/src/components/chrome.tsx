@@ -25,8 +25,14 @@ export function Shell({ person, children, sub }: { person: Person; children: Rea
           </form>
         </div>
       </header>
-      {sub}
-      <main>{children}</main>
+      {sub ? (
+        <div className="with-side">
+          {sub}
+          <main>{children}</main>
+        </div>
+      ) : (
+        <main>{children}</main>
+      )}
     </>
   );
 }
@@ -58,32 +64,44 @@ export function Status({ status }: { status: string }) {
   return <span className={`badge ${status}`}>{labels[status] ?? status}</span>;
 }
 
-export const KIND_LABEL = { script: "Script & talking points", price: "Price ladder", kb: "Knowledge base" } as const;
+export const KIND_LABEL = { script: "Agent", price: "Pricing", kb: "Facts" } as const;
 
 export type DealershipTab = "home" | "agent" | "calls" | "reviews" | "people";
 
-/** The menu on every dealership page: where you are, and how many versions wait for review */
+const ICON: Record<DealershipTab, string> = {
+  home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  agent: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+  calls: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z",
+  reviews: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  people: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 .01M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+};
+
+/** The side menu on every dealership page (like a voice-agent builder): where you are, and what waits for review */
 export function DealershipNav({ id, name, current, reviews = 0 }: { id: string; name: string; current?: DealershipTab; reviews?: number }) {
   const tabs: Array<[DealershipTab, string, string]> = [
-    ["home", "Home", `/d/${id}`],
-    ["agent", "Agent studio", `/d/${id}/agent`],
-    ["calls", "Calls", `/d/${id}/calls`],
+    ["home", "Overview", `/d/${id}`],
+    ["agent", "Agent", `/d/${id}/agent`],
+    ["calls", "Call history", `/d/${id}/calls`],
     ["reviews", "Reviews", `/d/${id}#reviews`],
-    ["people", "People", `/d/${id}#people`],
+    ["people", "Team & settings", `/d/${id}#people`],
   ];
   return (
-    <div className="subnav">
-      <div className="subnav-inner">
-        <span className="subnav-name">{name}</span>
-        <nav aria-label={`${name} sections`}>
-          {tabs.map(([key, label, href]) => (
-            <Link key={key} href={href} aria-current={current === key ? "page" : undefined}>
-              {label}
-              {key === "reviews" && reviews > 0 && <span className="count">{reviews}</span>}
-            </Link>
-          ))}
-        </nav>
+    <aside className="sidenav" aria-label={`${name} menu`}>
+      <div className="sidenav-name">
+        <small>Dealership</small>
+        {name}
       </div>
-    </div>
+      <nav>
+        {tabs.map(([key, label, href]) => (
+          <Link key={key} href={href} aria-current={current === key ? "page" : undefined}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={ICON[key]} />
+            </svg>
+            <span>{label}</span>
+            {key === "reviews" && reviews > 0 && <span className="count">{reviews}</span>}
+          </Link>
+        ))}
+      </nav>
+    </aside>
   );
 }

@@ -11,7 +11,8 @@ import {
 } from "@/app/actions";
 import { AgentChat } from "@/components/agent-chat";
 import { ShareLinks } from "@/components/share-links";
-import { DealershipNav, KIND_LABEL, Notices, Shell, Status } from "@/components/chrome";
+import { DealershipNav, KIND_LABEL, Notices, Shell } from "@/components/chrome";
+import { PublishPath, VersionSwitcher } from "@/components/versions";
 import { portalDb } from "@/server/db";
 import {
   BUILT_IN_FREE_PROMPT,
@@ -20,6 +21,7 @@ import {
   diffAgainstLive,
   getDealership,
   getVersion,
+  listVersions,
   permissions,
   type Kind,
 } from "@/server/portal";
@@ -50,10 +52,11 @@ export default async function VersionPage({
   const kind = rawKind as Kind;
   const search = await searchParams;
   const db = portalDb();
-  const [dealership, can, v] = await Promise.all([
+  const [dealership, can, v, siblings] = await Promise.all([
     getDealership(db, person.id, id),
     permissions(db, person.id, id),
     getVersion(db, person.id, kind, versionId),
+    listVersions(db, person.id, id, kind),
   ]);
   if (v.dealership_id !== id) notFound();
   const editable = v.status === "draft" && can.edit;
@@ -88,16 +91,12 @@ export default async function VersionPage({
   return (
     <Shell person={person} sub={<DealershipNav id={id} name={dealership.name} current={v.status === "in_test" ? "reviews" : undefined} />}>
       <p style={{ margin: "0 0 8px" }}>
-        <Link href={`/d/${id}`}>← {dealership.name}</Link>
+        <Link href={kind === "script" ? `/d/${id}/agent?v=${versionId}` : `/d/${id}`}>← {kind === "script" ? "Back to the agent" : dealership.name}</Link>
       </p>
       <div className="studio-bar">
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 480px" }}>
-          <span>
-            <Status status={v.status} />
-          </span>
-          <h1 style={{ margin: 0 }}>
-            {KIND_LABEL[kind]} v{v.version}
-          </h1>
+          <h1 style={{ margin: 0 }}>{KIND_LABEL[kind]}</h1>
+          <VersionSwitcher versions={siblings} current={versionId} href={(x) => `/d/${id}/${kind}/${x}`} />
           <p className="muted" style={{ margin: 0 }}>
             {stateLine[v.status] ?? v.status}
             {v.notes ? ` · Note: "${v.notes}"` : ""}
@@ -130,6 +129,9 @@ export default async function VersionPage({
         </div>
       </div>
       <Notices search={search} ok={{ saved: "Draft saved.", gate: "Automatic test run: {v}." }} />
+      <div className="agent-status">
+        <PublishPath status={v.status} testPassed={result ? result.hard_failures === 0 : null} />
+      </div>
 
       {v.status === "in_test" && (
         <>
@@ -446,7 +448,7 @@ export default async function VersionPage({
           <AgentChat
             versionId={versionId}
             kind={kind}
-            label={`${KIND_LABEL[kind]} v${v.version} (${v.status})`}
+            label={`${KIND_LABEL[kind]}, Version ${v.version}`}
             dealershipName={dealership.name}
           />
           {editable && (
