@@ -308,6 +308,8 @@ export interface NativeGuardContext {
   customerAsksPrice?: boolean;
   /** a daily price Max offered that the customer has not said yes to: no confirming the sale at it */
   unconfirmedPrice?: number | null;
+  /** the customer's words this turn (a price they named, for the retry's hint) */
+  customerSaidNow?: string;
   disclosureOn?: boolean;
 }
 
@@ -372,7 +374,12 @@ export function guardNativeText(t: string, ctx: NativeGuardContext, whole: boole
   const recapsAtPending =
     pending !== null && pending !== undefined && RECAP.test(flat) && spokenDailyRates(t).some((p) => Math.abs(p - pending) < 0.001) && !flat.trim().endsWith("?");
   if (whole && pending !== null && pending !== undefined && (CONFIRMING.test(flat) || recapsAtPending)) {
-    return fail(`the customer hasn't said yes to ${spokenPrice(pending)} a day yet: ask them clearly, don't confirm`);
+    const named = spokenDailyRates(ctx.customerSaidNow ?? "").find((p) => Math.abs(p - pending) > 0.001);
+    return fail(
+      `the customer hasn't said yes to ${spokenPrice(pending)} a day yet: ask them clearly, don't confirm` +
+        (named !== undefined ? ` (they said ${spokenPrice(named)} a day: tell them plainly the price you can do is ${spokenPrice(pending)} a day, or come down one step if you choose)` : "") +
+        ", in words you haven't used before"
+    );
   }
   // Price ladder off: every money amount must be written, as money, in the approved text
   if (ctx.ladderOn === false) {
@@ -476,10 +483,30 @@ export function disclosureLine(disclosure: string): string {
   return /\?\s*$/.test(d) ? lead : `${lead} Is that okay with you?`;
 }
 
-export function neutralLine(ctx: { disclosureGiven: boolean; disclosure: string; earlierMax: string[]; askPrice?: number | null }): { text: string; isDisclosure: boolean } {
+/**
+ * Asking for a yes to the waiting price, never the same words twice in a row (test calls 2026-11-30:
+ * "three dollars works" at $3.50, then the customer's address, got the same question twice). When the
+ * customer named another price, Max says plainly which price he can do.
+ */
+export function askPriceLine(price: number, customerNamed: number[], earlierMax: string[]): string {
+  const p = spokenPrice(price);
+  const other = customerNamed.find((n) => Math.abs(n - price) > 0.001);
+  const asks = [
+    ...(other !== undefined ? [`Just so we're clear, the price I can do is ${p} a day, not ${spokenPrice(other)}. Does ${p} a day work for you?`] : []),
+    `Before I write anything up, is ${p} a day okay with you?`,
+    `I want to get this right for you. Are you okay with ${p} a day for the package, yes or no?`,
+    `I can only write it up once you tell me ${p} a day works for you. Is that a yes?`,
+  ];
+  const used = (l: string) => earlierMax.filter((m) => m.includes(l)).length;
+  const last = earlierMax.at(-1) ?? "";
+  // The first one not said yet; else the least used that isn't the line just said
+  return asks.find((a) => !used(a)) ?? [...asks].filter((a) => !last.includes(a)).sort((a, b) => used(a) - used(b))[0] ?? asks[0];
+}
+
+export function neutralLine(ctx: { disclosureGiven: boolean; disclosure: string; earlierMax: string[]; askPrice?: number | null; customerNamed?: number[] }): { text: string; isDisclosure: boolean } {
   if (!ctx.disclosureGiven) return { text: disclosureLine(ctx.disclosure), isDisclosure: true };
   // The AI kept confirming a price the customer hasn't agreed to: ask the actual question
-  if (ctx.askPrice !== null && ctx.askPrice !== undefined) return { text: `Before I write anything up, is ${spokenPrice(ctx.askPrice)} a day okay with you?`, isDisclosure: false };
+  if (ctx.askPrice !== null && ctx.askPrice !== undefined) return { text: askPriceLine(ctx.askPrice, ctx.customerNamed ?? [], ctx.earlierMax), isDisclosure: false };
   // The least used this call (a neutral line said again and again is a loop)
   const used = (l: string) => ctx.earlierMax.filter((m) => m.includes(l)).length;
   const text = [...NEUTRAL_LINES].sort((a, b) => used(a) - used(b))[0];

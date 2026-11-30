@@ -40,7 +40,7 @@ import {
   settleOutcome,
 } from "./native-engine";
 import { approvedFacts } from "./grounded-answer";
-import { DEFAULT_LADDER, floorOf, ladderOf, namedDailyPrice, priceAtStage, samePrice, spokenPrice, stageOfPrice } from "./price-ladder";
+import { DEFAULT_LADDER, floorOf, ladderOf, namedDailyPrice, priceAtStage, samePrice, spokenDailyRates, spokenPrice, stageOfPrice } from "./price-ladder";
 import {
   BEAT_TRANSITION_BRIDGES,
   UNKNOWN_QUESTION_VARIANTS,
@@ -3237,6 +3237,7 @@ async function processNativeTurn(
         earlierMax,
         ladderOn: data.priceLadder,
         unconfirmedPrice: unconfirmed,
+        customerSaidNow: customerTranscript,
         customerAsksPrice: !pushback && !refused && ASKS_PRICE.test(customerTranscript),
         disclosureOn: data.disclosureOn,
       },
@@ -3256,7 +3257,7 @@ async function processNativeTurn(
     // Never the script: the disclosure if it is still owed, else a short neutral line (after any early
     // part already spoken)
     // A price waiting for a yes: any failed reply (a blocked confirmation, a timeout) asks for that yes
-    const n = neutralLine({ disclosureGiven, disclosure: data.disclosure, earlierMax, askPrice: unconfirmed });
+    const n = neutralLine({ disclosureGiven, disclosure: data.disclosure, earlierMax, askPrice: unconfirmed, customerNamed: spokenDailyRates(customerTranscript) });
     if (n.isDisclosure) {
       state.free_disclosure_given = true;
       state.step0_completed = true;

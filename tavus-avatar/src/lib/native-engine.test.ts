@@ -492,3 +492,40 @@ describe("the disclosure as Max adds it himself", () => {
     expect(disclosureLine("Before we begin, this is recorded. Is that okay?")).toBe("Before we begin, this is recorded. Is that okay?");
   });
 });
+
+describe("asking for the yes never loops (test calls 2026-11-30)", () => {
+  it("the customer named another price: Max says plainly which price he can do", async () => {
+    const { askPriceLine } = await import("./native-engine");
+    expect(askPriceLine(3.5, [3], [])).toBe("Just so we're clear, the price I can do is three dollars and fifty cents a day, not three dollars. Does three dollars and fifty cents a day work for you?");
+  });
+
+  it("never the same question twice in a row", async () => {
+    const { askPriceLine } = await import("./native-engine");
+    const said: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const line = askPriceLine(3.5, [], said);
+      if (said.length) expect(line).not.toBe(said.at(-1));
+      said.push(line);
+    }
+    expect(new Set(said.slice(0, 3)).size).toBe(3);
+  });
+
+  it("in a call: '$3 works' at $3.50, then the address: two different questions, no sale", async () => {
+    const confirm = { say: "Great! To recap, you'll get the full package for three dollars and fifty cents a day.", outcome: "accepted" };
+    aiReplies(confirm, confirm);
+    const sid = newCall({ disclosed: true, lowest: 3.5 });
+    getOrCreateCallState(sid).native_offer_pending = 3.5;
+    const a = await say(sid, "Okay, three dollars a day works. Let's do it.");
+    expect(a.textToSpeak).toMatch(/the price I can do is three dollars and fifty cents a day, not three dollars/);
+    aiReplies(confirm, confirm);
+    const b = await say(sid, "Maria Lopez, 18 Oak Lane, Dallas, Texas 75201.");
+    expect(b.textToSpeak).not.toBe(a.textToSpeak);
+    expect(b.textToSpeak).toMatch(/three dollars and fifty cents a day/);
+    expect(getOrCreateCallState(sid).finalize_confirmed).toBeFalsy();
+  });
+
+  it("the retry is told the customer's price and to use new words", () => {
+    const c = ctx({ lowestOffered: 3.5, unconfirmedPrice: 3.5, customerSaidNow: "three dollars a day works" });
+    expect(guardNativeText("Great! To recap, you'll get it all for three dollars and fifty cents a day.", c, true).reason).toMatch(/they said three dollars a day.*words you haven't used/);
+  });
+});
